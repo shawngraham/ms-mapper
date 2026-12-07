@@ -1,0 +1,2155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manuscript Mapper — Structural Writing Canvas</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --bg-panel: #171a21;
+      --bg-card: #1e232d;
+      --bg-card-hover: #252b38;
+      --border: #2e3545;
+      --text: #e6eaf2;
+      --text-muted: #939db2;
+      --accent: #6c8cff;
+      --accent-soft: rgba(108, 140, 255, 0.16);
+      --sim: #2dd4bf;
+      --dissim: #fb7185;
+      --warn: #fbbf24;
+      --wiki: #94a3b8;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --radius: 10px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      user-select: none;
+    }
+
+    /* Top Toolbar */
+    #toolbar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(23, 26, 33, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      flex-wrap: wrap;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-right: 6px;
+    }
+
+    .status-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    .status-dot.ready { background: var(--sim); }
+
+    button, .btn {
+      background: #252a36;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    button:hover { background: #2f3646; border-color: #454f66; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: var(--accent);
+      color: #0b0e14;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary:hover { background: #849eff; }
+    button.danger-outline {
+      color: #fda4af;
+      border-color: rgba(251, 113, 133, 0.35);
+    }
+    button.danger-outline:hover { background: rgba(251, 113, 133, 0.14); }
+    button.toggle.active-sim {
+      background: rgba(45, 212, 191, 0.16);
+      border-color: var(--sim);
+      color: var(--sim);
+    }
+    button.toggle.active-dissim {
+      background: rgba(251, 113, 133, 0.16);
+      border-color: var(--dissim);
+      color: var(--dissim);
+    }
+    button.active-atlas {
+      background: rgba(108, 140, 255, 0.2);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .threshold-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: rgba(0,0,0,0.22);
+      padding: 3px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+    }
+    .threshold-control input[type="range"] {
+      width: 66px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Infinite Canvas */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      cursor: grab;
+      background-image: radial-gradient(circle, #2a3140 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    #viewport.panning { cursor: grabbing; }
+
+    #world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    #edges-layer {
+      position: absolute;
+      top: -10000px;
+      left: -10000px;
+      width: 20000px;
+      height: 20000px;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .edge-label {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      fill: var(--text-muted);
+      paint-order: stroke;
+      stroke: var(--bg);
+      stroke-width: 4px;
+    }
+
+    /* Cards */
+    .card {
+      position: absolute;
+      width: 268px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+      padding: 12px;
+      cursor: grab;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card:hover {
+      background: var(--bg-card-hover);
+      border-color: #49546e;
+    }
+    .card.dragging {
+      cursor: grabbing;
+      z-index: 1000 !important;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+      opacity: 0.94;
+    }
+    .card.drop-target {
+      border-color: var(--sim) !important;
+      box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.35), 0 12px 30px rgba(0,0,0,0.5) !important;
+    }
+    .card.start-here {
+      border-color: var(--warn);
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25), 0 10px 28px rgba(0,0,0,0.45);
+    }
+    .card.selected {
+      border-color: var(--accent);
+    }
+
+    .drop-banner {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--sim);
+      color: #071b18;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      line-height: 1.3;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .badge {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text-muted);
+    }
+    .badge.start {
+      background: rgba(251, 191, 36, 0.18);
+      color: var(--warn);
+      font-weight: 700;
+    }
+    .badge.new-card {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .card-snippet {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #b4bdd0;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+      user-select: text;
+    }
+
+    .card-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+    }
+    .link-chip {
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: #a5b4fc;
+      background: rgba(108, 140, 255, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .link-chip button {
+      background: none;
+      border: none;
+      padding: 0 2px;
+      font-size: 11px;
+      color: #fda4af;
+      line-height: 1;
+    }
+
+    .card-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .card-actions button {
+      padding: 3px 7px;
+      font-size: 11px;
+    }
+
+    /* Bottom Controls & Not Now Bin */
+    #bottom-left-hud {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(23, 26, 33, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    #not-now-dock {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(23, 26, 33, 0.94);
+      border: 1px dashed #4b556b;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    #not-now-dock:hover, #not-now-dock.drag-over {
+      border-color: var(--warn);
+      background: rgba(251, 191, 36, 0.14);
+      transform: scale(1.03);
+    }
+
+    /* Side Inspector / Bin Drawer */
+    #side-drawer {
+      position: fixed;
+      top: 70px;
+      right: 12px;
+      bottom: 72px;
+      width: 360px;
+      max-width: calc(100vw - 24px);
+      z-index: 60;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #side-drawer.open { display: flex; }
+
+    .drawer-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 650;
+      font-size: 13.5px;
+    }
+    .drawer-body {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      user-select: text;
+    }
+
+    pre.raw-md {
+      margin: 0;
+      padding: 10px;
+      background: #101319;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(8, 10, 14, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 560px;
+      max-width: 100%;
+      max-height: 88vh;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-header h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .modal-body {
+      padding: 18px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      user-select: text;
+    }
+    .modal-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .folder-dropzone {
+      border: 2px dashed #424c63;
+      border-radius: 12px;
+      padding: 28px 20px;
+      text-align: center;
+      background: rgba(255,255,255,0.02);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .folder-dropzone:hover {
+      border-color: var(--accent);
+      background: rgba(108, 140, 255, 0.06);
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      background: #101319;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      outline: none;
+    }
+    input[type="text"]:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+    textarea.plain-editor {
+      min-height: 220px;
+      resize: vertical;
+      line-height: 1.55;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+
+    .outline-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: #11141b;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 12.5px;
+    }
+    .bin-item {
+      padding: 10px;
+      background: #12151d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hint-text {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Toolbar -->
+  <header id="toolbar">
+    <div class="toolbar-group">
+      <div class="brand">
+        <span>Manuscript Mapper</span>
+      </div>
+      <div class="status-pill" id="embed-status">
+        <span class="status-dot" id="embed-dot"></span>
+        <span id="embed-status-text">Idle</span>
+      </div>
+      <div class="status-pill" id="copy-badge" title="All changes occur on an isolated IndexedDB copy">
+        Working on Copy (<span id="card-count">0</span> active)
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-new-card" class="primary">+ New Card</button>
+
+      <button id="btn-toggle-sim" class="toggle">Similarity Edges</button>
+      <label class="threshold-control" title="Minimum cosine similarity to show edge">
+        Sim ≥ <span id="sim-val">0.42</span>
+        <input id="sim-slider" type="range" min="0.15" max="0.85" step="0.01" value="0.42" />
+      </label>
+
+      <button id="btn-toggle-dissim" class="toggle">Dissimilarity Edges</button>
+      <label class="threshold-control" title="Maximum cosine similarity to flag structural gaps">
+        Gap ≤ <span id="dissim-val">0.15</span>
+        <input id="dissim-slider" type="range" min="-0.10" max="0.45" step="0.01" value="0.15" />
+      </label>
+
+      <button id="btn-force-atlas" title="Run ForceAtlas2-style layout using visible wikilinks, similarity, and dissimilarity edges">
+        Force Atlas
+      </button>
+
+      <button id="btn-export">Export Document</button>
+      <button id="btn-start-new" class="danger-outline">Start New</button>
+    </div>
+  </header>
+
+  <!-- Infinite Canvas -->
+  <main id="viewport">
+    <div id="world">
+      <svg id="edges-layer" viewBox="-10000 -10000 20000 20000">
+        <defs>
+          <marker id="arrow-wiki" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"></path>
+          </marker>
+        </defs>
+        <g id="edges-sim"></g>
+        <g id="edges-dissim"></g>
+        <g id="edges-wiki"></g>
+      </svg>
+      <div id="cards-layer"></div>
+    </div>
+  </main>
+
+  <!-- Bottom HUD -->
+  <div id="bottom-left-hud">
+    <button id="btn-zoom-out" title="Zoom Out">−</button>
+    <span id="zoom-label">100%</span>
+    <button id="btn-zoom-in" title="Zoom In">+</button>
+    <button id="btn-fit-view">Fit Canvas</button>
+    <span class="hint-text">Drag canvas to pan · Drag card onto card to [[wikilink]]</span>
+  </div>
+
+  <!-- Not Now Bin Dock -->
+  <div id="not-now-dock" title="Click to open bin, or drag a card here (cards cannot be deleted)">
+    <span>Not Now Bin</span>
+    <span class="badge" id="bin-count">0</span>
+  </div>
+
+  <!-- Right Side Drawer (Card Inspector or Not Now Bin) -->
+  <aside id="side-drawer">
+    <div class="drawer-header">
+      <span id="drawer-title">Inspector</span>
+      <button id="btn-close-drawer">Close</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- Initial Folder Selection Modal -->
+  <div class="modal-backdrop" id="folder-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Select Manuscript Folder</h2>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0;">
+          Choose a folder containing your <code>.md</code> documents. This workspace creates an
+          <strong>isolated copy</strong> in browser storage and never alters your original files.
+          Today's <code>date</code> will be injected into each file's frontmatter metadata.
+        </p>
+        <div class="folder-dropzone">
+          <p style="margin:0 0 12px 0; font-weight:600;">Choose your Markdown folder</p>
+          <input type="file" id="folder-input" webkitdirectory directory multiple accept=".md,.markdown,text/markdown" style="display:none;" />
+          <button id="btn-pick-folder" class="primary" style="padding:10px 18px; font-size:13.5px;">
+            Browse Folder...
+          </button>
+          <p class="hint-text" style="margin:10px 0 0 0;">
+            Recursively scans for <code>.md</code> / <code>.markdown</code> files.
+          </p>
+        </div>
+        <div id="folder-error" style="color:#fda4af; font-size:12.5px; display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Simple Card Editor / Plain-Text New Card Modal -->
+  <div class="modal-backdrop" id="card-editor-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="editor-modal-heading">Create New Plain-Text Card</h2>
+        <button id="btn-close-editor">Close</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint-text" id="editor-modal-hint" style="margin:0;">
+          Plain-text only (no formatting controls). Frontmatter <code>date</code> is added automatically.
+        </p>
+        <div>
+          <label style="display:block; font-size:12px; margin-bottom:4px; color:var(--text-muted);">Card Title</label>
+          <input type="text" id="editor-card-title" placeholder="e.g., Bridge between Act I and Act II" />
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; margin-bottom:4px; color:var(--text-muted);">Content</label>
+          <textarea id="editor-card-body" class="plain-editor" placeholder="Write card content..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-editor">Cancel</button>
+        <button id="btn-save-editor" class="primary">Save Card</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div class="modal-backdrop" id="export-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Export Compiled Markdown</h2>
+        <button id="btn-close-export">Close</button>
+      </div>
+      <div class="modal-body" id="export-modal-body"></div>
+      <div class="modal-footer">
+        <button id="btn-download-working-copy" title="Download all modified working-copy files bundled as JSON">
+          Download Working Copy (.json)
+        </button>
+        <button id="btn-download-compiled" class="primary">Download Compiled .md</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    /* ============================================================
+       1. IndexedDB Persistence Layer (Working Copy Only)
+       ============================================================ */
+    const DB_NAME = "manuscript-mapper-db";
+    const DB_VERSION = 1;
+    const STORE_SESSION = "session";
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_SESSION)) {
+            db.createObjectStore(STORE_SESSION);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveSessionToDB(data) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_SESSION, "readwrite");
+        tx.objectStore(STORE_SESSION).put(data, "active_workspace");
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadSessionFromDB() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_SESSION, "readonly");
+        const req = tx.objectStore(STORE_SESSION).get("active_workspace");
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function clearSessionDB() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_SESSION, "readwrite");
+        tx.objectStore(STORE_SESSION).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    /* ============================================================
+       2. Application State
+       ============================================================ */
+    const todayISO = () => new Date().toISOString().slice(0, 10);
+
+    let state = {
+      folderName: "",
+      createdAt: "",
+      cards: [],
+      viewport: { x: 80, y: 110, scale: 1 },
+      showSim: false,
+      showDissim: false,
+      simThreshold: 0.42,
+      dissimThreshold: 0.15,
+      selectedCardId: null
+    };
+
+    let editingCardId = null;
+    let saveTimer = null;
+    function scheduleSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveSessionToDB(state).catch(console.error);
+      }, 120);
+    }
+
+    /* ============================================================
+       3. YAML Frontmatter & Wikilink Utilities
+       ============================================================ */
+    function parseMarkdown(raw) {
+      const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+      if (!match) {
+        return { frontmatterLines: [], meta: {}, body: raw };
+      }
+      const yamlBlock = match[1];
+      const body = match[2];
+      const frontmatterLines = yamlBlock.split(/\r?\n/);
+      const meta = {};
+      for (const line of frontmatterLines) {
+        const kv = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+        if (kv) {
+          meta[kv[1].trim()] = kv[2]
+            .trim()
+            .replace(/^["']|["']$/g, "")
+            .replace(/\\"/g, '"');
+        }
+      }
+      return { frontmatterLines, meta, body };
+    }
+
+    function formatYamlValue(val) {
+      const str = String(val);
+      if (/[:#"\n]|^\s|\s$/.test(str)) {
+        return `"${str.replace(/"/g, '\\"')}"`;
+      }
+      return str;
+    }
+
+    function upsertFrontmatter(raw, updates) {
+      const { frontmatterLines, body } = parseMarkdown(raw);
+      const lines = [...frontmatterLines];
+      const keyMap = new Map();
+
+      lines.forEach((line, idx) => {
+        const kv = line.match(/^([A-Za-z0-9_-]+)\s*:/);
+        if (kv) keyMap.set(kv[1].trim(), idx);
+      });
+
+      for (const [key, val] of Object.entries(updates)) {
+        if (val === null || val === undefined) {
+          if (keyMap.has(key)) {
+            lines[keyMap.get(key)] = null;
+          }
+        } else {
+          const formatted = `${key}: ${formatYamlValue(val)}`;
+          if (keyMap.has(key)) {
+            lines[keyMap.get(key)] = formatted;
+          } else {
+            lines.push(formatted);
+          }
+        }
+      }
+
+      const cleaned = lines.filter((l) => l !== null && l.trim() !== "");
+      if (cleaned.length === 0) return body;
+      return `---\n${cleaned.join("\n")}\n---\n${body.startsWith("\n") ? body.slice(1) : body}`;
+    }
+
+    function replaceBodyPreservingFrontmatter(raw, newBody) {
+      const { frontmatterLines } = parseMarkdown(raw);
+      const normalizedBody = newBody.replace(/\s+$/, "");
+      if (frontmatterLines.length === 0) {
+        return normalizedBody ? `${normalizedBody}\n` : "";
+      }
+      return `---\n${frontmatterLines.join("\n")}\n---\n\n${normalizedBody ? normalizedBody + "\n" : ""}`;
+    }
+
+    function extractTitle(meta, body, filename) {
+      if (meta.title) return meta.title;
+      const h1 = body.match(/^\s*#\s+(.+)$/m);
+      if (h1) return h1[1].trim();
+      return filename.replace(/\.(md|markdown)$/i, "");
+    }
+
+    function extractWikilinks(body) {
+      const links = [];
+      const regex = /\[\[([^\]]+)\]\]/g;
+      let m;
+      while ((m = regex.exec(body)) !== null) {
+        const target = m[1].split("|")[0].trim();
+        if (target && !links.includes(target)) links.push(target);
+      }
+      return links;
+    }
+
+    function resolveCardByWikilink(targetName) {
+      const needle = targetName.toLowerCase().trim();
+      return state.cards.find(
+        (c) =>
+          c.slug.toLowerCase() === needle ||
+          c.title.toLowerCase() === needle ||
+          c.path.toLowerCase() === needle
+      );
+    }
+
+    function refreshCardDerived(card) {
+      const parsed = parseMarkdown(card.rawContent);
+      card.meta = parsed.meta;
+      card.body = parsed.body;
+      card.title = extractTitle(parsed.meta, parsed.body, card.path.split("/").pop());
+      card.wikilinks = extractWikilinks(parsed.body);
+    }
+
+    function addWikilinkToCard(sourceCard, targetCard) {
+      const linkText = targetCard.slug;
+      const existing = extractWikilinks(sourceCard.body);
+      if (existing.some((l) => l.toLowerCase() === linkText.toLowerCase() || l.toLowerCase() === targetCard.title.toLowerCase())) {
+        return false;
+      }
+      const trimmed = sourceCard.rawContent.replace(/\s+$/, "");
+      sourceCard.rawContent = `${trimmed}\n\n[[${linkText}]]\n`;
+      refreshCardDerived(sourceCard);
+      scheduleSave();
+      return true;
+    }
+
+    function removeWikilinkFromCard(sourceCard, linkTarget) {
+      const escaped = linkTarget.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`\\n?\\[\\[${escaped}(?:\\|[^\\]]+)?\\]\\]\\n?`, "gi");
+      sourceCard.rawContent = sourceCard.rawContent.replace(re, "\n").replace(/\n{3,}/g, "\n\n");
+      refreshCardDerived(sourceCard);
+      scheduleSave();
+    }
+
+    /* ============================================================
+       4. Browser Embedding Model (Transformers.js + Fallback)
+       ============================================================ */
+    let extractor = null;
+    let modelMode = "loading";
+    let embedQueueRunning = false;
+
+    const embedDot = document.getElementById("embed-dot");
+    const embedText = document.getElementById("embed-status-text");
+
+    function setEmbedStatus(text, ready = false) {
+      embedText.textContent = text;
+      embedDot.classList.toggle("ready", ready);
+    }
+
+    async function initEmbeddingModel() {
+      if (extractor || modelMode === "tfidf") return;
+      setEmbedStatus("Loading all-MiniLM-L6-v2...");
+      try {
+        const { pipeline, env } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3/+esm");
+        env.allowLocalModels = false;
+        extractor = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
+          dtype: "q8"
+        });
+        modelMode = "transformers";
+        setEmbedStatus("Model ready (MiniLM-L6-v2)", true);
+      } catch (err) {
+        console.warn("Transformers.js unavailable, using local semantic TF-IDF fallback:", err);
+        modelMode = "tfidf";
+        setEmbedStatus("Model ready (Local TF-IDF)", true);
+      }
+    }
+
+    function localHashEmbedding(text, dims = 256) {
+      const vec = new Float32Array(dims);
+      const tokens = text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((t) => t.length > 2);
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        let h = 2166136261;
+        for (let c = 0; c < tok.length; c++) {
+          h ^= tok.charCodeAt(c);
+          h = Math.imul(h, 16777619);
+        }
+        vec[Math.abs(h) % dims] += 1;
+        if (i + 1 < tokens.length) {
+          const bi = tok + "_" + tokens[i + 1];
+          let hb = 2166136261;
+          for (let c = 0; c < bi.length; c++) {
+            hb ^= bi.charCodeAt(c);
+            hb = Math.imul(hb, 16777619);
+          }
+          vec[Math.abs(hb) % dims] += 0.7;
+        }
+      }
+      let norm = 0;
+      for (let i = 0; i < dims; i++) norm += vec[i] * vec[i];
+      norm = Math.sqrt(norm) || 1;
+      return Array.from(vec, (v) => v / norm);
+    }
+
+    async function computeEmbedding(text) {
+      const clean = (text || "").trim().slice(0, 4000) || "empty";
+      if (modelMode === "transformers" && extractor) {
+        const out = await extractor(clean, { pooling: "mean", normalize: true });
+        return Array.from(out.data);
+      }
+      return localHashEmbedding(clean);
+    }
+
+    function cosineSimilarity(a, b) {
+      if (!a || !b || a.length !== b.length) return 0;
+      let dot = 0;
+      for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+      return dot;
+    }
+
+    async function embedMissingCards() {
+      if (embedQueueRunning) return;
+      embedQueueRunning = true;
+      await initEmbeddingModel();
+
+      const targets = state.cards.filter((c) => !c.embedding || c.embedding.length === 0);
+      let done = 0;
+      for (const card of targets) {
+        done++;
+        setEmbedStatus(`Embedding ${done}/${targets.length}...`, false);
+        card.embedding = await computeEmbedding(`${card.title}\n${card.body}`);
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      if (targets.length > 0) {
+        scheduleSave();
+        renderEdges();
+      }
+      setEmbedStatus(
+        modelMode === "transformers" ? "Embedded (MiniLM-L6-v2)" : "Embedded (Local TF-IDF)",
+        true
+      );
+      embedQueueRunning = false;
+    }
+
+    /* ============================================================
+       5. Canvas Rendering & Edges
+       ============================================================ */
+    const viewportEl = document.getElementById("viewport");
+    const worldEl = document.getElementById("world");
+    const cardsLayer = document.getElementById("cards-layer");
+    const edgesSimLayer = document.getElementById("edges-sim");
+    const edgesDissimLayer = document.getElementById("edges-dissim");
+    const edgesWikiLayer = document.getElementById("edges-wiki");
+    const zoomLabel = document.getElementById("zoom-label");
+    const cardCountEl = document.getElementById("card-count");
+    const binCountEl = document.getElementById("bin-count");
+    const notNowDock = document.getElementById("not-now-dock");
+
+    const CARD_W = 268;
+    const CARD_H_APPROX = 155;
+
+    function applyTransform() {
+      const { x, y, scale } = state.viewport;
+      worldEl.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      viewportEl.style.backgroundPosition = `${x}px ${y}px`;
+      viewportEl.style.backgroundSize = `${28 * scale}px ${28 * scale}px`;
+      zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    function getCardCenter(card) {
+      const el = document.querySelector(`.card[data-id="${CSS.escape(card.id)}"]`);
+      const h = el ? el.offsetHeight : CARD_H_APPROX;
+      return { x: card.x + CARD_W / 2, y: card.y + h / 2 };
+    }
+
+    function createCurvePath(p1, p2, curveOffset = 0) {
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2;
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = (-dy / len) * curveOffset;
+      const ny = (dx / len) * curveOffset;
+      return {
+        d: `M ${p1.x} ${p1.y} Q ${mx + nx} ${my + ny} ${p2.x} ${p2.y}`,
+        lx: mx + nx * 0.5,
+        ly: my + ny * 0.5
+      };
+    }
+
+    function renderEdges() {
+      edgesSimLayer.innerHTML = "";
+      edgesDissimLayer.innerHTML = "";
+      edgesWikiLayer.innerHTML = "";
+
+      const active = state.cards.filter((c) => !c.bin);
+
+      // 1. Wikilink edges (directed)
+      for (const src of active) {
+        const p1 = getCardCenter(src);
+        for (const link of src.wikilinks || []) {
+          const dst = resolveCardByWikilink(link);
+          if (!dst || dst.bin || dst.id === src.id) continue;
+          const p2 = getCardCenter(dst);
+          const { d } = createCurvePath(p1, p2, 22);
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", d);
+          path.setAttribute("fill", "none");
+          path.setAttribute("stroke", "#94a3b8");
+          path.setAttribute("stroke-width", "2.2");
+          path.setAttribute("marker-end", "url(#arrow-wiki)");
+          edgesWikiLayer.appendChild(path);
+        }
+      }
+
+      // 2. Similarity / Dissimilarity edges
+      if (!state.showSim && !state.showDissim) return;
+
+      for (let i = 0; i < active.length; i++) {
+        for (let j = i + 1; j < active.length; j++) {
+          const a = active[i];
+          const b = active[j];
+          if (!a.embedding || !b.embedding) continue;
+          const sim = cosineSimilarity(a.embedding, b.embedding);
+          const p1 = getCardCenter(a);
+          const p2 = getCardCenter(b);
+
+          if (state.showSim && sim >= state.simThreshold) {
+            const { d, lx, ly } = createCurvePath(p1, p2, -16);
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", d);
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", "#2dd4bf");
+            path.setAttribute("stroke-opacity", String(Math.min(0.9, 0.25 + (sim - state.simThreshold))));
+            path.setAttribute("stroke-width", "2");
+            edgesSimLayer.appendChild(path);
+
+            const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            label.setAttribute("x", lx);
+            label.setAttribute("y", ly);
+            label.setAttribute("class", "edge-label");
+            label.textContent = `${Math.round(sim * 100)}%`;
+            edgesSimLayer.appendChild(label);
+          }
+
+          if (state.showDissim && sim <= state.dissimThreshold) {
+            const { d, lx, ly } = createCurvePath(p1, p2, 28);
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", d);
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", "#fb7185");
+            path.setAttribute("stroke-dasharray", "5 5");
+            path.setAttribute("stroke-opacity", "0.7");
+            path.setAttribute("stroke-width", "1.7");
+            edgesDissimLayer.appendChild(path);
+
+            const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            label.setAttribute("x", lx);
+            label.setAttribute("y", ly);
+            label.setAttribute("class", "edge-label");
+            label.textContent = `gap ${Math.round(sim * 100)}%`;
+            edgesDissimLayer.appendChild(label);
+          }
+        }
+      }
+    }
+
+    function renderCards() {
+      cardsLayer.innerHTML = "";
+      const active = state.cards.filter((c) => !c.bin);
+      const binned = state.cards.filter((c) => c.bin);
+      cardCountEl.textContent = active.length;
+      binCountEl.textContent = binned.length;
+
+      for (const card of active) {
+        const el = document.createElement("div");
+        el.className = "card";
+        if (card.startHere) el.classList.add("start-here");
+        if (state.selectedCardId === card.id) el.classList.add("selected");
+        el.dataset.id = card.id;
+        el.style.left = `${card.x}px`;
+        el.style.top = `${card.y}px`;
+
+        const words = card.body.trim() ? card.body.trim().split(/\s+/).length : 0;
+        const snippet = card.body.replace(/^#+\s*/gm, "").trim() || "(Empty document)";
+
+        el.innerHTML = `
+          <div class="card-header">
+            <div class="card-title"></div>
+          </div>
+          <div class="badge-row">
+            ${card.startHere ? `<span class="badge start">START HERE</span>` : ""}
+            ${card.isNew ? `<span class="badge new-card">PLAIN TEXT</span>` : ""}
+            <span class="badge">${escapeHTML(card.meta.date || todayISO())}</span>
+            <span class="badge">${words}w</span>
+          </div>
+          <div class="card-snippet"></div>
+          ${
+            card.wikilinks.length
+              ? `<div class="card-links">${card.wikilinks
+                  .map(
+                    (l) =>
+                      `<span class="link-chip">[[${escapeHTML(l)}]] <button data-unlink="${escapeHTML(
+                        l
+                      )}" title="Remove wikilink">×</button></span>`
+                  )
+                  .join("")}</div>`
+              : ""
+          }
+          <div class="card-actions">
+            <button data-action="start">${card.startHere ? "Start Here ✓" : "Set Start"}</button>
+            <div style="display:flex; gap:4px;">
+              <button data-action="edit">Edit</button>
+              <button data-action="inspect">Inspect</button>
+              <button data-action="bin" title="Move to Not Now bin">Not Now</button>
+            </div>
+          </div>
+        `;
+
+        el.querySelector(".card-title").textContent = card.title;
+        el.querySelector(".card-snippet").textContent = snippet;
+
+        el.addEventListener("pointerdown", (e) => {
+          if (e.target.closest("button")) return;
+          startCardDrag(e, card, el);
+        });
+
+        el.querySelectorAll("button[data-action]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const act = btn.dataset.action;
+            if (act === "start") setStartHere(card.id);
+            else if (act === "bin") moveToNotNow(card.id);
+            else if (act === "inspect") openCardInspector(card.id);
+            else if (act === "edit") openCardEditorModal(card);
+          });
+        });
+
+        el.querySelectorAll("button[data-unlink]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            removeWikilinkFromCard(card, btn.dataset.unlink);
+            renderCards();
+            renderEdges();
+          });
+        });
+
+        cardsLayer.appendChild(el);
+      }
+      requestAnimationFrame(renderEdges);
+    }
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    /* ============================================================
+       6. ForceAtlas2-Style Layout (Visible Links & Gaps)
+       ============================================================ */
+    const btnForceAtlas = document.getElementById("btn-force-atlas");
+    let atlasRafId = null;
+
+    function stopForceAtlas(save = true) {
+      if (atlasRafId !== null) {
+        cancelAnimationFrame(atlasRafId);
+        atlasRafId = null;
+      }
+      btnForceAtlas.classList.remove("active-atlas");
+      btnForceAtlas.textContent = "Force Atlas";
+      if (save) scheduleSave();
+    }
+
+    function toggleForceAtlas() {
+      if (atlasRafId !== null) {
+        stopForceAtlas(true);
+      } else {
+        startForceAtlas();
+      }
+    }
+
+    function startForceAtlas() {
+      const active = state.cards.filter((c) => !c.bin);
+      if (active.length < 2) return;
+
+      stopForceAtlas(false);
+      btnForceAtlas.classList.add("active-atlas");
+      btnForceAtlas.textContent = "Stop Layout";
+
+      const elMap = new Map();
+      const heightMap = new Map();
+      let anchorX = 0;
+      let anchorY = 0;
+
+      for (let i = 0; i < active.length; i++) {
+        const c = active[i];
+        const el = document.querySelector(`.card[data-id="${CSS.escape(c.id)}"]`);
+        if (el) elMap.set(c.id, el);
+        const h = el ? el.offsetHeight : CARD_H_APPROX;
+        heightMap.set(c.id, h);
+        anchorX += c.x + CARD_W / 2;
+        anchorY += c.y + h / 2;
+      }
+      anchorX /= active.length;
+      anchorY /= active.length;
+
+      // Tiny initial jitter if any two cards overlap identically
+      for (let i = 0; i < active.length; i++) {
+        active[i].x += (Math.sin(i * 12.9898) * 0.5);
+        active[i].y += (Math.cos(i * 78.233) * 0.5);
+      }
+
+      const vel = active.map(() => ({ vx: 0, vy: 0 }));
+      const MAX_STEPS = 180;
+      let step = 0;
+
+      function tick() {
+        step++;
+        const alpha = Math.max(0.06, 1 - step / MAX_STEPS);
+
+        const n = active.length;
+        const idxById = new Map();
+        const cx = new Float64Array(n);
+        const cy = new Float64Array(n);
+        const hh = new Float64Array(n);
+        const deg = new Float64Array(n);
+        const fx = new Float64Array(n);
+        const fy = new Float64Array(n);
+
+        for (let i = 0; i < n; i++) {
+          const c = active[i];
+          idxById.set(c.id, i);
+          hh[i] = (heightMap.get(c.id) || CARD_H_APPROX) / 2;
+          cx[i] = c.x + CARD_W / 2;
+          cy[i] = c.y + hh[i];
+        }
+
+        // Gather visible attractive edges (wikilinks + visible similarity edges)
+        const attractEdges = [];
+        const seenAttract = new Set();
+
+        for (let i = 0; i < n; i++) {
+          const src = active[i];
+          for (const link of src.wikilinks || []) {
+            const dst = resolveCardByWikilink(link);
+            if (!dst || dst.bin || dst.id === src.id) continue;
+            const j = idxById.get(dst.id);
+            if (j === undefined) continue;
+            const key = i < j ? `w:${i}:${j}` : `w:${j}:${i}`;
+            if (seenAttract.has(key)) continue;
+            seenAttract.add(key);
+            attractEdges.push({ i, j, weight: 1.6 });
+            deg[i] += 1;
+            deg[j] += 1;
+          }
+        }
+
+        // Gather visible similarity and dissimilarity edges
+        const dissimEdges = [];
+        if (state.showSim || state.showDissim) {
+          for (let i = 0; i < n; i++) {
+            const a = active[i];
+            if (!a.embedding) continue;
+            for (let j = i + 1; j < n; j++) {
+              const b = active[j];
+              if (!b.embedding) continue;
+              const sim = cosineSimilarity(a.embedding, b.embedding);
+
+              if (state.showSim && sim >= state.simThreshold) {
+                const weight = 0.6 + (sim - state.simThreshold) * 2.5;
+                attractEdges.push({ i, j, weight });
+                deg[i] += 0.7;
+                deg[j] += 0.7;
+              }
+              if (state.showDissim && sim <= state.dissimThreshold) {
+                const weight = 1.0 + (state.dissimThreshold - sim) * 3.0;
+                dissimEdges.push({ i, j, weight });
+              }
+            }
+          }
+        }
+
+        // 1. ForceAtlas2 degree-weighted repulsion + card overlap prevention
+        const kr = 14000;
+        const hw = CARD_W / 2;
+        const padX = 46;
+        const padY = 44;
+
+        for (let i = 0; i < n; i++) {
+          for (let j = i + 1; j < n; j++) {
+            const dx = cx[j] - cx[i];
+            const dy = cy[j] - cy[i];
+            const dist = Math.hypot(dx, dy) || 0.5;
+            const ux = dx / dist;
+            const uy = dy / dist;
+
+            // Degree-dependent inverse-distance repulsion (ForceAtlas2)
+            const repMag = (kr * (deg[i] + 1) * (deg[j] + 1)) / dist;
+            fx[i] -= ux * repMag;
+            fy[i] -= uy * repMag;
+            fx[j] += ux * repMag;
+            fy[j] += uy * repMag;
+
+            // Card bounding-box collision avoidance
+            const overlapX = hw * 2 + padX - Math.abs(dx);
+            const overlapY = hh[i] + hh[j] + padY - Math.abs(dy);
+            if (overlapX > 0 && overlapY > 0) {
+              if (overlapX < overlapY) {
+                const push = overlapX * 1.35 * (dx >= 0 ? 1 : -1);
+                fx[i] -= push;
+                fx[j] += push;
+              } else {
+                const push = overlapY * 1.35 * (dy >= 0 ? 1 : -1);
+                fy[i] -= push;
+                fy[j] += push;
+              }
+            }
+          }
+        }
+
+        // 2. Visible attractive edges (linear with distance, ForceAtlas2 style)
+        const ka = 0.22;
+        for (const edge of attractEdges) {
+          const { i, j, weight } = edge;
+          const dx = cx[j] - cx[i];
+          const dy = cy[j] - cy[i];
+          const dist = Math.hypot(dx, dy) || 0.5;
+          const attMag = ka * weight * dist;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          fx[i] += ux * attMag;
+          fy[i] += uy * attMag;
+          fx[j] -= ux * attMag;
+          fy[j] -= uy * attMag;
+        }
+
+        // 3. Visible dissimilarity edges (extra repulsion to highlight structural gaps)
+        const kd = 34000;
+        for (const edge of dissimEdges) {
+          const { i, j, weight } = edge;
+          const dx = cx[j] - cx[i];
+          const dy = cy[j] - cy[i];
+          const dist = Math.hypot(dx, dy) || 0.5;
+          const gapMag = (kd * weight) / Math.max(dist, 120);
+          const ux = dx / dist;
+          const uy = dy / dist;
+          fx[i] -= ux * gapMag;
+          fy[i] -= uy * gapMag;
+          fx[j] += ux * gapMag;
+          fy[j] += uy * gapMag;
+        }
+
+        // 4. Gravity toward initial centroid so disconnected islands stay compact
+        const kg = 0.09;
+        for (let i = 0; i < n; i++) {
+          const dx = anchorX - cx[i];
+          const dy = anchorY - cy[i];
+          fx[i] += dx * kg * (deg[i] + 1);
+          fy[i] += dy * kg * (deg[i] + 1);
+        }
+
+        // 5. Integrate velocities with damping & capped step
+        let totalMove = 0;
+        let meanX = 0;
+        let meanY = 0;
+        const maxStep = 42 * alpha + 4;
+
+        for (let i = 0; i < n; i++) {
+          vel[i].vx = (vel[i].vx + fx[i] * 0.045 * alpha) * 0.68;
+          vel[i].vy = (vel[i].vy + fy[i] * 0.045 * alpha) * 0.68;
+
+          const speed = Math.hypot(vel[i].vx, vel[i].vy);
+          if (speed > maxStep) {
+            vel[i].vx = (vel[i].vx / speed) * maxStep;
+            vel[i].vy = (vel[i].vy / speed) * maxStep;
+          }
+
+          active[i].x += vel[i].vx;
+          active[i].y += vel[i].vy;
+          totalMove += Math.hypot(vel[i].vx, vel[i].vy);
+
+          meanX += active[i].x + hw;
+          meanY += active[i].y + hh[i];
+        }
+
+        // Keep layout anchored to initial centroid
+        meanX /= n;
+        meanY /= n;
+        const shiftX = (anchorX - meanX) * 0.15;
+        const shiftY = (anchorY - meanY) * 0.15;
+
+        for (let i = 0; i < n; i++) {
+          active[i].x += shiftX;
+          active[i].y += shiftY;
+          const el = elMap.get(active[i].id);
+          if (el) {
+            el.style.left = `${Math.round(active[i].x)}px`;
+            el.style.top = `${Math.round(active[i].y)}px`;
+          }
+        }
+
+        renderEdges();
+
+        const avgMove = totalMove / n;
+        if (step >= MAX_STEPS || (step > 25 && avgMove < 0.35)) {
+          for (const c of active) {
+            c.x = Math.round(c.x);
+            c.y = Math.round(c.y);
+          }
+          stopForceAtlas(true);
+          return;
+        }
+
+        atlasRafId = requestAnimationFrame(tick);
+      }
+
+      atlasRafId = requestAnimationFrame(tick);
+    }
+
+    /* ============================================================
+       7. Infinite Canvas Pan, Zoom, Card Drag & Drop-to-Wikilink
+       ============================================================ */
+    let panState = null;
+
+    viewportEl.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".card")) return;
+      panState = {
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: state.viewport.x,
+        origY: state.viewport.y
+      };
+      viewportEl.classList.add("panning");
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!panState) return;
+      state.viewport.x = panState.origX + (e.clientX - panState.startX);
+      state.viewport.y = panState.origY + (e.clientY - panState.startY);
+      applyTransform();
+    });
+
+    window.addEventListener("pointerup", () => {
+      if (panState) {
+        panState = null;
+        viewportEl.classList.remove("panning");
+        scheduleSave();
+      }
+    });
+
+    viewportEl.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.91;
+        const newScale = Math.min(2.4, Math.max(0.22, state.viewport.scale * factor));
+        const ratio = newScale / state.viewport.scale;
+        state.viewport.x = e.clientX - (e.clientX - state.viewport.x) * ratio;
+        state.viewport.y = e.clientY - (e.clientY - state.viewport.y) * ratio;
+        state.viewport.scale = newScale;
+        applyTransform();
+        scheduleSave();
+      },
+      { passive: false }
+    );
+
+    function zoomBy(factor) {
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const newScale = Math.min(2.4, Math.max(0.22, state.viewport.scale * factor));
+      const ratio = newScale / state.viewport.scale;
+      state.viewport.x = cx - (cx - state.viewport.x) * ratio;
+      state.viewport.y = cy - (cy - state.viewport.y) * ratio;
+      state.viewport.scale = newScale;
+      applyTransform();
+      scheduleSave();
+    }
+
+    function fitCanvas() {
+      const active = state.cards.filter((c) => !c.bin);
+      if (!active.length) return;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const c of active) {
+        minX = Math.min(minX, c.x);
+        minY = Math.min(minY, c.y);
+        maxX = Math.max(maxX, c.x + CARD_W);
+        maxY = Math.max(maxY, c.y + CARD_H_APPROX);
+      }
+      const pad = 90;
+      const w = maxX - minX + pad * 2;
+      const h = maxY - minY + pad * 2;
+      const scale = Math.min(1.2, Math.max(0.25, Math.min(window.innerWidth / w, (window.innerHeight - 90) / h)));
+      state.viewport.scale = scale;
+      state.viewport.x = (window.innerWidth - w * scale) / 2 - (minX - pad) * scale;
+      state.viewport.y = (window.innerHeight - h * scale) / 2 - (minY - pad) * scale + 25;
+      applyTransform();
+      scheduleSave();
+    }
+
+    function startCardDrag(e, card, el) {
+      e.stopPropagation();
+      stopForceAtlas(false);
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      const origX = card.x;
+      const origY = card.y;
+      let moved = false;
+      let currentTargetCard = null;
+      let overBin = false;
+
+      el.classList.add("dragging");
+
+      function clearDropHighlights() {
+        document.querySelectorAll(".card.drop-target").forEach((n) => {
+          n.classList.remove("drop-target");
+          const b = n.querySelector(".drop-banner");
+          if (b) b.remove();
+        });
+        notNowDock.classList.remove("drag-over");
+      }
+
+      function onMove(ev) {
+        const dx = (ev.clientX - startClientX) / state.viewport.scale;
+        const dy = (ev.clientY - startClientY) / state.viewport.scale;
+        if (!moved && Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY) > 4) {
+          moved = true;
+        }
+        if (!moved) return;
+
+        card.x = Math.round(origX + dx);
+        card.y = Math.round(origY + dy);
+        el.style.left = `${card.x}px`;
+        el.style.top = `${card.y}px`;
+        renderEdges();
+
+        clearDropHighlights();
+
+        const binRect = notNowDock.getBoundingClientRect();
+        overBin =
+          ev.clientX >= binRect.left &&
+          ev.clientX <= binRect.right &&
+          ev.clientY >= binRect.top &&
+          ev.clientY <= binRect.bottom;
+
+        if (overBin) {
+          notNowDock.classList.add("drag-over");
+          currentTargetCard = null;
+          return;
+        }
+
+        currentTargetCard = null;
+        const cardEls = document.querySelectorAll(".card");
+        for (const otherEl of cardEls) {
+          if (otherEl === el) continue;
+          const rect = otherEl.getBoundingClientRect();
+          if (
+            ev.clientX >= rect.left &&
+            ev.clientX <= rect.right &&
+            ev.clientY >= rect.top &&
+            ev.clientY <= rect.bottom
+          ) {
+            const targetId = otherEl.dataset.id;
+            currentTargetCard = state.cards.find((c) => c.id === targetId) || null;
+            if (currentTargetCard) {
+              otherEl.classList.add("drop-target");
+              const banner = document.createElement("div");
+              banner.className = "drop-banner";
+              banner.textContent = `Drop to link [[${currentTargetCard.slug}]]`;
+              otherEl.appendChild(banner);
+            }
+            break;
+          }
+        }
+      }
+
+      function onUp() {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        el.classList.remove("dragging");
+        clearDropHighlights();
+
+        if (!moved) {
+          state.selectedCardId = card.id;
+          openCardInspector(card.id);
+          renderCards();
+          return;
+        }
+
+        if (overBin) {
+          card.x = origX;
+          card.y = origY;
+          moveToNotNow(card.id);
+          return;
+        }
+
+        if (currentTargetCard) {
+          addWikilinkToCard(card, currentTargetCard);
+          card.x = currentTargetCard.x - CARD_W - 44;
+          card.y = currentTargetCard.y;
+          renderCards();
+        }
+        scheduleSave();
+      }
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    }
+
+    /* ============================================================
+       8. Card Actions: Start Here, Not Now Bin, Inspector
+       ============================================================ */
+    function setStartHere(cardId) {
+      for (const c of state.cards) {
+        const shouldBeStart = c.id === cardId;
+        if (c.startHere !== shouldBeStart) {
+          c.startHere = shouldBeStart;
+          c.rawContent = upsertFrontmatter(c.rawContent, {
+            start_here: shouldBeStart ? "true" : null
+          });
+          refreshCardDerived(c);
+        }
+      }
+      scheduleSave();
+      renderCards();
+    }
+
+    function moveToNotNow(cardId) {
+      stopForceAtlas(false);
+      const card = state.cards.find((c) => c.id === cardId);
+      if (!card) return;
+      card.bin = true;
+      if (card.startHere) card.startHere = false;
+      card.rawContent = upsertFrontmatter(card.rawContent, {
+        status: "not-now",
+        not_now_date: todayISO(),
+        start_here: null
+      });
+      refreshCardDerived(card);
+      scheduleSave();
+      renderCards();
+      if (drawerMode === "bin") openNotNowBin();
+    }
+
+    function restoreFromNotNow(cardId) {
+      stopForceAtlas(false);
+      const card = state.cards.find((c) => c.id === cardId);
+      if (!card) return;
+      card.bin = false;
+      card.rawContent = upsertFrontmatter(card.rawContent, {
+        status: "active",
+        not_now_date: null
+      });
+      refreshCardDerived(card);
+      scheduleSave();
+      renderCards();
+      openNotNowBin();
+    }
+
+    const sideDrawer = document.getElementById("side-drawer");
+    const drawerTitle = document.getElementById("drawer-title");
+    const drawerBody = document.getElementById("drawer-body");
+    let drawerMode = null;
+    let inspectedCardId = null;
+
+    function openCardInspector(cardId) {
+      const card = state.cards.find((c) => c.id === cardId);
+      if (!card) return;
+      drawerMode = "inspector";
+      inspectedCardId = card.id;
+      drawerTitle.textContent = card.title;
+      drawerBody.innerHTML = `
+        <div class="hint-text">Copy path: <code>${escapeHTML(card.path)}</code></div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button id="insp-edit" class="primary">Edit Card</button>
+          <button id="insp-start">${card.startHere ? "Start Here ✓" : "Designate Start Here"}</button>
+          <button id="insp-bin">Move to Not Now</button>
+        </div>
+        <div>
+          <div class="hint-text" style="margin-bottom:4px;">Working-Copy Markdown (with Frontmatter)</div>
+          <pre class="raw-md">${escapeHTML(card.rawContent)}</pre>
+        </div>
+      `;
+      drawerBody.querySelector("#insp-edit").onclick = () => openCardEditorModal(card);
+      drawerBody.querySelector("#insp-start").onclick = () => {
+        setStartHere(card.id);
+        openCardInspector(card.id);
+      };
+      drawerBody.querySelector("#insp-bin").onclick = () => {
+        moveToNotNow(card.id);
+        sideDrawer.classList.remove("open");
+      };
+      sideDrawer.classList.add("open");
+    }
+
+    function openNotNowBin() {
+      drawerMode = "bin";
+      inspectedCardId = null;
+      drawerTitle.textContent = "Not Now Bin (Protected — No Deletion)";
+      const binned = state.cards.filter((c) => c.bin);
+      if (binned.length === 0) {
+        drawerBody.innerHTML = `<p class="hint-text">No cards in the Not Now bin. Drag any card onto the Not Now dock or click "Not Now" on a card.</p>`;
+      } else {
+        drawerBody.innerHTML = binned
+          .map(
+            (c) => `
+          <div class="bin-item">
+            <strong>${escapeHTML(c.title)}</strong>
+            <span class="hint-text">${escapeHTML(c.path)} · status: not-now</span>
+            <div style="display:flex; gap:6px;">
+              <button data-restore="${escapeHTML(c.id)}" class="primary">Restore to Canvas</button>
+            </div>
+          </div>
+        `
+          )
+          .join("");
+        drawerBody.querySelectorAll("button[data-restore]").forEach((btn) => {
+          btn.onclick = () => restoreFromNotNow(btn.dataset.restore);
+        });
+      }
+      sideDrawer.classList.add("open");
+    }
+
+    /* ============================================================
+       9. Simple Card Editor & Plain-Text New Card Modal
+       ============================================================ */
+    const editorModal = document.getElementById("card-editor-modal");
+    const editorHeading = document.getElementById("editor-modal-heading");
+    const editorHint = document.getElementById("editor-modal-hint");
+    const editorTitleInput = document.getElementById("editor-card-title");
+    const editorBodyInput = document.getElementById("editor-card-body");
+    const editorSaveBtn = document.getElementById("btn-save-editor");
+
+    editorBodyInput.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const plain = (e.clipboardData || window.clipboardData).getData("text/plain");
+      const start = editorBodyInput.selectionStart;
+      const end = editorBodyInput.selectionEnd;
+      editorBodyInput.value =
+        editorBodyInput.value.slice(0, start) + plain + editorBodyInput.value.slice(end);
+      editorBodyInput.selectionStart = editorBodyInput.selectionEnd = start + plain.length;
+    });
+
+    function openCardEditorModal(existingCard = null) {
+      editingCardId = existingCard ? existingCard.id : null;
+      if (existingCard) {
+        editorHeading.textContent = existingCard.isNew ? "Edit Plain-Text Card" : "Edit Card";
+        editorHint.innerHTML =
+          "Simple editing on your isolated working copy. Frontmatter metadata and <code>[[wikilinks]]</code> are preserved.";
+        editorSaveBtn.textContent = "Save Changes";
+        editorTitleInput.value = existingCard.title;
+        editorBodyInput.value = existingCard.body.trim();
+      } else {
+        editorHeading.textContent = "Create New Plain-Text Card";
+        editorHint.innerHTML =
+          "Plain-text only (no formatting controls). Frontmatter <code>date</code> is added automatically.";
+        editorSaveBtn.textContent = "Save Card";
+        editorTitleInput.value = "";
+        editorBodyInput.value = "";
+      }
+      editorModal.classList.add("open");
+      editorTitleInput.focus();
+    }
+
+    async function saveCardEditor() {
+      const titleInput = editorTitleInput.value.trim();
+      const body = editorBodyInput.value.trim();
+
+      if (editingCardId) {
+        const card = state.cards.find((c) => c.id === editingCardId);
+        if (card) {
+          const previousTitle = card.title;
+          const nextTitle = titleInput || previousTitle;
+          let updatedRaw = replaceBodyPreservingFrontmatter(card.rawContent, body);
+
+          const frontmatterUpdates = {
+            date: card.meta.date || todayISO()
+          };
+          if (card.meta.title || nextTitle !== previousTitle) {
+            frontmatterUpdates.title = nextTitle;
+          }
+          updatedRaw = upsertFrontmatter(updatedRaw, frontmatterUpdates);
+
+          card.rawContent = updatedRaw;
+          card.embedding = null;
+          refreshCardDerived(card);
+
+          if (drawerMode === "inspector" && inspectedCardId === card.id) {
+            openCardInspector(card.id);
+          }
+        }
+      } else {
+        const title = titleInput || `Untitled Note ${state.cards.length + 1}`;
+        const slugBase = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "note";
+        let slug = slugBase;
+        let idx = 1;
+        while (state.cards.some((c) => c.slug.toLowerCase() === slug.toLowerCase())) {
+          slug = `${slugBase}-${++idx}`;
+        }
+
+        const centerX = Math.round((window.innerWidth / 2 - state.viewport.x) / state.viewport.scale - CARD_W / 2);
+        const centerY = Math.round((window.innerHeight / 2 - state.viewport.y) / state.viewport.scale - 70);
+
+        const rawContent = upsertFrontmatter(body ? `${body}\n` : "", {
+          title,
+          date: todayISO(),
+          type: "plain-note"
+        });
+
+        const newCard = {
+          id: `new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          path: `_notes/${slug}.md`,
+          slug,
+          rawContent,
+          x: centerX,
+          y: centerY,
+          bin: false,
+          startHere: state.cards.filter((c) => !c.bin).length === 0,
+          isNew: true,
+          embedding: null
+        };
+        if (newCard.startHere) {
+          newCard.rawContent = upsertFrontmatter(newCard.rawContent, { start_here: "true" });
+        }
+        refreshCardDerived(newCard);
+        state.cards.push(newCard);
+      }
+
+      editorModal.classList.remove("open");
+      scheduleSave();
+      renderCards();
+      await embedMissingCards();
+    }
+
+    /* ============================================================
+       10. Folder Import (Makes Isolated Copy & Injects Date)
+       ============================================================ */
+    const folderModal = document.getElementById("folder-modal");
+    const folderInput = document.getElementById("folder-input");
+    const folderError = document.getElementById("folder-error");
+
+    async function handleFolderFiles(fileList) {
+      stopForceAtlas(false);
+      const mdFiles = Array.from(fileList).filter((f) => /\.(md|markdown)$/i.test(f.name));
+      if (mdFiles.length === 0) {
+        folderError.textContent = "No .md or .markdown files were found in the selected folder.";
+        folderError.style.display = "block";
+        return;
+      }
+      folderError.style.display = "none";
+
+      const dateStr = todayISO();
+      const cards = [];
+      const cols = Math.max(3, Math.ceil(Math.sqrt(mdFiles.length)));
+
+      mdFiles.sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name));
+
+      for (let i = 0; i < mdFiles.length; i++) {
+        const file = mdFiles[i];
+        const originalText = await file.text();
+        const relPath = file.webkitRelativePath || file.name;
+        const fileName = relPath.split("/").pop();
+        const slug = fileName.replace(/\.(md|markdown)$/i, "");
+
+        const copiedContent = upsertFrontmatter(originalText, { date: dateStr });
+
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+
+        const card = {
+          id: `doc_${i}_${slug}`,
+          path: relPath,
+          slug,
+          rawContent: copiedContent,
+          x: 60 + col * 320,
+          y: 60 + row * 240,
+          bin: false,
+          startHere: i === 0,
+          isNew: false,
+          embedding: null
+        };
+        if (card.startHere) {
+          card.rawContent = upsertFrontmatter(card.rawContent, { start_here: "true" });
+        }
+        refreshCardDerived(card);
+        cards.push(card);
+      }
+
+      state.folderName = (mdFiles[0].webkitRelativePath || "manuscript").split("/")[0];
+      state.createdAt = dateStr;
+      state.cards = cards;
+      state.viewport = { x: 40, y: 80, scale: 1 };
+
+      folderModal.classList.remove("open");
+      await saveSessionToDB(state);
+      applyTransform();
+      renderCards();
+      fitCanvas();
+      await embedMissingCards();
+    }
+
+    /* ============================================================
+       11. Export Single Compiled Markdown (Implied Order from Start Here)
+       ============================================================ */
+    const exportModal = document.getElementById("export-modal");
+    const exportBody = document.getElementById("export-modal-body");
+
+    function computeImpliedOrder() {
+      const active = state.cards.filter((c) => !c.bin);
+      if (active.length === 0) return [];
+
+      const startCard = active.find((c) => c.startHere) || active[0];
+      const visited = new Set();
+      const ordered = [];
+
+      function visit(card, reason) {
+        if (!card || card.bin || visited.has(card.id)) return;
+        visited.add(card.id);
+        ordered.push({ card, reason });
+
+        const targets = (card.wikilinks || [])
+          .map((l) => resolveCardByWikilink(l))
+          .filter((t) => t && !t.bin && !visited.has(t.id))
+          .sort((a, b) => a.y - b.y || a.x - b.x);
+
+        for (const t of targets) {
+          visit(t, "wikilink");
+        }
+      }
+
+      visit(startCard, "start-here");
+
+      const remaining = active
+        .filter((c) => !visited.has(c.id))
+        .sort((a, b) => Math.round(a.y / 120) - Math.round(b.y / 120) || a.x - b.x);
+
+      for (const r of remaining) {
+        visit(r, "spatial-unlinked");
+      }
+
+      return ordered;
+    }
+
+    function openExportModal() {
+      const order = computeImpliedOrder();
+      if (order.length === 0) {
+        exportBody.innerHTML = `<p>No active cards on the canvas to export.</p>`;
+      } else {
+        const startCard = order[0].card;
+        exportBody.innerHTML = `
+          <p style="margin:0;">
+            Compiling <strong>${order.length}</strong> active cards starting from
+            <strong>${escapeHTML(startCard.title)}</strong>. Cards in the Not Now bin are excluded.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            ${order
+              .map(
+                (item, idx) => `
+              <div class="outline-item">
+                <span><strong>${idx + 1}.</strong> ${escapeHTML(item.card.title)}</span>
+                <span class="badge">${
+                  item.reason === "start-here"
+                    ? "Start Here"
+                    : item.reason === "wikilink"
+                    ? "Via Wikilink"
+                    : "Unlinked (Canvas Order)"
+                }</span>
+              </div>`
+              )
+              .join("")}
+          </div>
+        `;
+      }
+      exportModal.classList.add("open");
+    }
+
+    function downloadFile(filename, text, mime = "text/markdown;charset=utf-8") {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadCompiledMarkdown() {
+      const order = computeImpliedOrder();
+      if (!order.length) return;
+      const sections = order.map(({ card }) => {
+        const cleanBody = card.body.trim();
+        const hasLeadingH1 = /^#\s+/.test(cleanBody);
+        return hasLeadingH1 ? cleanBody : `# ${card.title}\n\n${cleanBody}`;
+      });
+      const frontmatter = `---\ntitle: ${formatYamlValue(state.folderName || "Compiled Manuscript")}\ndate: ${todayISO()}\ncard_count: ${order.length}\n---\n\n`;
+      downloadFile(`compiled-${todayISO()}.md`, frontmatter + sections.join("\n\n---\n\n") + "\n");
+    }
+
+    /* ============================================================
+       12. Event Wiring & Session Boot
+       ============================================================ */
+    document.getElementById("btn-pick-folder").onclick = () => folderInput.click();
+    folderInput.onchange = (e) => {
+      if (e.target.files?.length) handleFolderFiles(e.target.files);
+    };
+
+    document.getElementById("btn-zoom-in").onclick = () => zoomBy(1.2);
+    document.getElementById("btn-zoom-out").onclick = () => zoomBy(0.83);
+    document.getElementById("btn-fit-view").onclick = fitCanvas;
+
+    const btnSim = document.getElementById("btn-toggle-sim");
+    const btnDissim = document.getElementById("btn-toggle-dissim");
+    const simSlider = document.getElementById("sim-slider");
+    const dissimSlider = document.getElementById("dissim-slider");
+
+    btnSim.onclick = () => {
+      state.showSim = !state.showSim;
+      btnSim.classList.toggle("active-sim", state.showSim);
+      scheduleSave();
+      renderEdges();
+    };
+    btnDissim.onclick = () => {
+      state.showDissim = !state.showDissim;
+      btnDissim.classList.toggle("active-dissim", state.showDissim);
+      scheduleSave();
+      renderEdges();
+    };
+    simSlider.oninput = () => {
+      state.simThreshold = parseFloat(simSlider.value);
+      document.getElementById("sim-val").textContent = state.simThreshold.toFixed(2);
+      scheduleSave();
+      renderEdges();
+    };
+    dissimSlider.oninput = () => {
+      state.dissimThreshold = parseFloat(dissimSlider.value);
+      document.getElementById("dissim-val").textContent = state.dissimThreshold.toFixed(2);
+      scheduleSave();
+      renderEdges();
+    };
+
+    btnForceAtlas.onclick = toggleForceAtlas;
+
+    document.getElementById("btn-new-card").onclick = () => openCardEditorModal(null);
+    document.getElementById("btn-save-editor").onclick = saveCardEditor;
+    document.getElementById("btn-close-editor").onclick = () => editorModal.classList.remove("open");
+    document.getElementById("btn-cancel-editor").onclick = () => editorModal.classList.remove("open");
+
+    notNowDock.onclick = openNotNowBin;
+    document.getElementById("btn-close-drawer").onclick = () => {
+      sideDrawer.classList.remove("open");
+      drawerMode = null;
+      inspectedCardId = null;
+    };
+
+    document.getElementById("btn-export").onclick = openExportModal;
+    document.getElementById("btn-close-export").onclick = () => exportModal.classList.remove("open");
+    document.getElementById("btn-download-compiled").onclick = downloadCompiledMarkdown;
+    document.getElementById("btn-download-working-copy").onclick = () => {
+      const exportData = state.cards.map(({ path, rawContent, bin, startHere }) => ({
+        path,
+        bin,
+        startHere,
+        content: rawContent
+      }));
+      downloadFile(`working-copy-${todayISO()}.json`, JSON.stringify(exportData, null, 2), "application/json");
+    };
+
+    document.getElementById("btn-start-new").onclick = async () => {
+      const ok = confirm(
+        "Start a new session? This clears your current working copy and arrangement. Your original folder on disk was never modified."
+      );
+      if (!ok) return;
+      stopForceAtlas(false);
+      await clearSessionDB();
+      location.reload();
+    };
+
+    async function boot() {
+      const saved = await loadSessionFromDB();
+      if (saved && Array.isArray(saved.cards) && saved.cards.length > 0) {
+        state = saved;
+        state.cards.forEach(refreshCardDerived);
+        btnSim.classList.toggle("active-sim", state.showSim);
+        btnDissim.classList.toggle("active-dissim", state.showDissim);
+        simSlider.value = state.simThreshold ?? 0.42;
+        dissimSlider.value = state.dissimThreshold ?? 0.15;
+        document.getElementById("sim-val").textContent = Number(simSlider.value).toFixed(2);
+        document.getElementById("dissim-val").textContent = Number(dissimSlider.value).toFixed(2);
+        applyTransform();
+        renderCards();
+        embedMissingCards();
+      } else {
+        folderModal.classList.add("open");
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
