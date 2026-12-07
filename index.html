@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Manuscript Mapper — Structural Writing Canvas</title>
+  <title>Manuscript Cartographer — Structural Writing Canvas</title>
   <style>
     :root {
       --bg: #0f1115;
@@ -17,6 +17,7 @@
       --accent-soft: rgba(108, 140, 255, 0.16);
       --sim: #2dd4bf;
       --dissim: #fb7185;
+      --tags: #a78bfa;
       --warn: #fbbf24;
       --wiki: #94a3b8;
       --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -94,6 +95,28 @@
     }
     .status-dot.ready { background: var(--sim); }
 
+    .tag-filter-pill {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(167, 139, 250, 0.18);
+      color: var(--tags);
+      border: 1px solid var(--tags);
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+    .tag-filter-pill.visible { display: inline-flex; }
+    .tag-filter-pill button {
+      background: none;
+      border: none;
+      padding: 0 2px;
+      color: var(--tags);
+      font-size: 12px;
+      line-height: 1;
+    }
+
     button, .btn {
       background: #252a36;
       color: var(--text);
@@ -131,6 +154,11 @@
       background: rgba(251, 113, 133, 0.16);
       border-color: var(--dissim);
       color: var(--dissim);
+    }
+    button.toggle.active-tags {
+      background: rgba(167, 139, 250, 0.16);
+      border-color: var(--tags);
+      color: var(--tags);
     }
     button.active-atlas {
       background: rgba(108, 140, 255, 0.2);
@@ -280,6 +308,17 @@
       background: var(--accent-soft);
       color: var(--accent);
     }
+    .badge.tag {
+      background: rgba(167, 139, 250, 0.14);
+      color: #c4b5fd;
+      border: 1px solid rgba(167, 139, 250, 0.25);
+      cursor: pointer;
+    }
+    .badge.tag:hover, .badge.tag.active-filter {
+      background: rgba(167, 139, 250, 0.28);
+      border-color: var(--tags);
+      color: #ede9fe;
+    }
 
     .card-snippet {
       font-size: 12px;
@@ -374,7 +413,7 @@
     /* Side Inspector / Bin Drawer */
     #side-drawer {
       position: fixed;
-      top: 70px;
+      top: 74px;
       right: 12px;
       bottom: 72px;
       width: 360px;
@@ -508,7 +547,7 @@
       border-color: var(--accent);
     }
     textarea.plain-editor {
-      min-height: 220px;
+      min-height: 200px;
       resize: vertical;
       line-height: 1.55;
       font-family: var(--font-mono);
@@ -546,7 +585,7 @@
   <header id="toolbar">
     <div class="toolbar-group">
       <div class="brand">
-        <span>Manuscript Mapper</span>
+        <span>Manuscript Cartographer</span>
       </div>
       <div class="status-pill" id="embed-status">
         <span class="status-dot" id="embed-dot"></span>
@@ -572,7 +611,15 @@
         <input id="dissim-slider" type="range" min="-0.10" max="0.45" step="0.01" value="0.15" />
       </label>
 
-      <button id="btn-force-atlas" title="Run ForceAtlas2-style layout using visible wikilinks, similarity, and dissimilarity edges">
+      <button id="btn-toggle-tags" class="toggle" title="Show connections between cards sharing frontmatter tags">
+        Tag Edges
+      </button>
+      <span class="tag-filter-pill" id="tag-filter-pill">
+        <span id="tag-filter-label"></span>
+        <button id="btn-clear-tag-filter" title="Clear tag filter">×</button>
+      </span>
+
+      <button id="btn-force-atlas" title="Run ForceAtlas2-style layout using visible wikilinks, similarity, dissimilarity, and tag edges">
         Force Atlas
       </button>
 
@@ -592,6 +639,7 @@
         </defs>
         <g id="edges-sim"></g>
         <g id="edges-dissim"></g>
+        <g id="edges-tags"></g>
         <g id="edges-wiki"></g>
       </svg>
       <div id="cards-layer"></div>
@@ -604,7 +652,7 @@
     <span id="zoom-label">100%</span>
     <button id="btn-zoom-in" title="Zoom In">+</button>
     <button id="btn-fit-view">Fit Canvas</button>
-    <span class="hint-text">Drag canvas to pan · Drag card onto card to [[wikilink]]</span>
+    <span class="hint-text">Drag canvas to pan · Drag card onto card to [[wikilink]] · Click #tag to filter</span>
   </div>
 
   <!-- Not Now Bin Dock -->
@@ -665,6 +713,10 @@
           <input type="text" id="editor-card-title" placeholder="e.g., Bridge between Act I and Act II" />
         </div>
         <div>
+          <label style="display:block; font-size:12px; margin-bottom:4px; color:var(--text-muted);">Tags (comma-separated, optional)</label>
+          <input type="text" id="editor-card-tags" placeholder="e.g., cattle, sylviculture" />
+        </div>
+        <div>
           <label style="display:block; font-size:12px; margin-bottom:4px; color:var(--text-muted);">Content</label>
           <textarea id="editor-card-body" class="plain-editor" placeholder="Write card content..."></textarea>
         </div>
@@ -697,7 +749,7 @@
     /* ============================================================
        1. IndexedDB Persistence Layer (Working Copy Only)
        ============================================================ */
-    const DB_NAME = "manuscript-mapper-db";
+    const DB_NAME = "manuscript-cartographer-db";
     const DB_VERSION = 1;
     const STORE_SESSION = "session";
 
@@ -757,6 +809,8 @@
       viewport: { x: 80, y: 110, scale: 1 },
       showSim: false,
       showDissim: false,
+      showTags: false,
+      activeTagFilter: null,
       simThreshold: 0.42,
       dissimThreshold: 0.15,
       selectedCardId: null
@@ -772,7 +826,7 @@
     }
 
     /* ============================================================
-       3. YAML Frontmatter & Wikilink Utilities
+       3. YAML Frontmatter, Tags & Wikilink Utilities
        ============================================================ */
     function parseMarkdown(raw) {
       const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -795,6 +849,41 @@
       return { frontmatterLines, meta, body };
     }
 
+    function extractTags(frontmatterLines) {
+      const tags = [];
+      for (let i = 0; i < frontmatterLines.length; i++) {
+        const line = frontmatterLines[i];
+        const match = line.match(/^tags?\s*:\s*(.*)$/i);
+        if (!match) continue;
+
+        const rest = match[1].trim();
+        if (rest) {
+          const cleaned = rest.replace(/^\[|\]$/g, "");
+          for (const item of cleaned.split(",")) {
+            const t = item.trim().replace(/^["'#]+|["']+$/g, "").toLowerCase();
+            if (t && !tags.includes(t)) tags.push(t);
+          }
+        } else {
+          for (let j = i + 1; j < frontmatterLines.length; j++) {
+            const itemMatch = frontmatterLines[j].match(/^\s+-\s+(.*)$/);
+            if (!itemMatch) break;
+            const t = itemMatch[1].trim().replace(/^["'#]+|["']+$/g, "").toLowerCase();
+            if (t && !tags.includes(t)) tags.push(t);
+          }
+        }
+      }
+      return tags;
+    }
+
+    function parseTagsInput(str) {
+      const tags = [];
+      for (const part of (str || "").split(",")) {
+        const t = part.trim().replace(/^#+/, "").toLowerCase();
+        if (t && !tags.includes(t)) tags.push(t);
+      }
+      return tags;
+    }
+
     function formatYamlValue(val) {
       const str = String(val);
       if (/[:#"\n]|^\s|\s$/.test(str)) {
@@ -813,15 +902,31 @@
         if (kv) keyMap.set(kv[1].trim(), idx);
       });
 
+      function clearIndentedListAfter(idx) {
+        for (let k = idx + 1; k < lines.length; k++) {
+          if (lines[k] !== null && /^\s+-\s+/.test(lines[k])) {
+            lines[k] = null;
+          } else {
+            break;
+          }
+        }
+      }
+
       for (const [key, val] of Object.entries(updates)) {
         if (val === null || val === undefined) {
           if (keyMap.has(key)) {
-            lines[keyMap.get(key)] = null;
+            const idx = keyMap.get(key);
+            lines[idx] = null;
+            clearIndentedListAfter(idx);
           }
         } else {
-          const formatted = `${key}: ${formatYamlValue(val)}`;
+          const formatted = Array.isArray(val)
+            ? `${key}: [${val.map((v) => formatYamlValue(v)).join(", ")}]`
+            : `${key}: ${formatYamlValue(val)}`;
           if (keyMap.has(key)) {
-            lines[keyMap.get(key)] = formatted;
+            const idx = keyMap.get(key);
+            lines[idx] = formatted;
+            clearIndentedListAfter(idx);
           } else {
             lines.push(formatted);
           }
@@ -874,8 +979,19 @@
       const parsed = parseMarkdown(card.rawContent);
       card.meta = parsed.meta;
       card.body = parsed.body;
+      card.tags = extractTags(parsed.frontmatterLines);
       card.title = extractTitle(parsed.meta, parsed.body, card.path.split("/").pop());
       card.wikilinks = extractWikilinks(parsed.body);
+    }
+
+    function getSharedTags(a, b) {
+      const tagsA = a.tags || [];
+      const tagsB = b.tags || [];
+      let shared = tagsA.filter((t) => tagsB.includes(t));
+      if (state.activeTagFilter) {
+        shared = shared.filter((t) => t === state.activeTagFilter);
+      }
+      return shared;
     }
 
     function addWikilinkToCard(sourceCard, targetCard) {
@@ -1007,14 +1123,26 @@
     const cardsLayer = document.getElementById("cards-layer");
     const edgesSimLayer = document.getElementById("edges-sim");
     const edgesDissimLayer = document.getElementById("edges-dissim");
+    const edgesTagsLayer = document.getElementById("edges-tags");
     const edgesWikiLayer = document.getElementById("edges-wiki");
     const zoomLabel = document.getElementById("zoom-label");
     const cardCountEl = document.getElementById("card-count");
     const binCountEl = document.getElementById("bin-count");
     const notNowDock = document.getElementById("not-now-dock");
+    const tagFilterPill = document.getElementById("tag-filter-pill");
+    const tagFilterLabel = document.getElementById("tag-filter-label");
 
     const CARD_W = 268;
     const CARD_H_APPROX = 155;
+
+    function syncTagFilterUI() {
+      if (state.activeTagFilter) {
+        tagFilterLabel.textContent = `#${state.activeTagFilter}`;
+        tagFilterPill.classList.add("visible");
+      } else {
+        tagFilterPill.classList.remove("visible");
+      }
+    }
 
     function applyTransform() {
       const { x, y, scale } = state.viewport;
@@ -1048,6 +1176,7 @@
     function renderEdges() {
       edgesSimLayer.innerHTML = "";
       edgesDissimLayer.innerHTML = "";
+      edgesTagsLayer.innerHTML = "";
       edgesWikiLayer.innerHTML = "";
 
       const active = state.cards.filter((c) => !c.bin);
@@ -1070,7 +1199,42 @@
         }
       }
 
-      // 2. Similarity / Dissimilarity edges
+      // 2. Shared Frontmatter Tag edges
+      if (state.showTags) {
+        for (let i = 0; i < active.length; i++) {
+          for (let j = i + 1; j < active.length; j++) {
+            const a = active[i];
+            const b = active[j];
+            const shared = getSharedTags(a, b);
+            if (shared.length === 0) continue;
+
+            const p1 = getCardCenter(a);
+            const p2 = getCardCenter(b);
+            const { d, lx, ly } = createCurvePath(p1, p2, 42);
+
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", d);
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", "#a78bfa");
+            path.setAttribute("stroke-dasharray", "3 4");
+            path.setAttribute("stroke-opacity", String(Math.min(0.9, 0.45 + shared.length * 0.15)));
+            path.setAttribute("stroke-width", String(Math.min(3.4, 1.5 + shared.length * 0.55)));
+            edgesTagsLayer.appendChild(path);
+
+            const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            label.setAttribute("x", lx);
+            label.setAttribute("y", ly);
+            label.setAttribute("class", "edge-label");
+            label.textContent =
+              shared.length <= 2
+                ? shared.map((t) => `#${t}`).join(", ")
+                : `#${shared[0]}, #${shared[1]} +${shared.length - 2}`;
+            edgesTagsLayer.appendChild(label);
+          }
+        }
+      }
+
+      // 3. Similarity / Dissimilarity edges
       if (!state.showSim && !state.showDissim) return;
 
       for (let i = 0; i < active.length; i++) {
@@ -1128,6 +1292,7 @@
       const binned = state.cards.filter((c) => c.bin);
       cardCountEl.textContent = active.length;
       binCountEl.textContent = binned.length;
+      syncTagFilterUI();
 
       for (const card of active) {
         const el = document.createElement("div");
@@ -1150,6 +1315,14 @@
             ${card.isNew ? `<span class="badge new-card">PLAIN TEXT</span>` : ""}
             <span class="badge">${escapeHTML(card.meta.date || todayISO())}</span>
             <span class="badge">${words}w</span>
+            ${(card.tags || [])
+              .map(
+                (t) =>
+                  `<span class="badge tag ${state.activeTagFilter === t ? "active-filter" : ""}" data-tag="${escapeHTML(
+                    t
+                  )}" title="Click to filter tag connections by #${escapeHTML(t)}">#${escapeHTML(t)}</span>`
+              )
+              .join("")}
           </div>
           <div class="card-snippet"></div>
           ${
@@ -1178,8 +1351,26 @@
         el.querySelector(".card-snippet").textContent = snippet;
 
         el.addEventListener("pointerdown", (e) => {
-          if (e.target.closest("button")) return;
+          if (e.target.closest("button, .badge.tag")) return;
           startCardDrag(e, card, el);
+        });
+
+        el.querySelectorAll(".badge.tag").forEach((tagEl) => {
+          tagEl.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const clickedTag = tagEl.dataset.tag;
+            if (state.activeTagFilter === clickedTag) {
+              state.activeTagFilter = null;
+            } else {
+              state.activeTagFilter = clickedTag;
+              if (!state.showTags) {
+                state.showTags = true;
+                btnTags.classList.add("active-tags");
+              }
+            }
+            scheduleSave();
+            renderCards();
+          });
         });
 
         el.querySelectorAll("button[data-action]").forEach((btn) => {
@@ -1212,7 +1403,7 @@
     }
 
     /* ============================================================
-       6. ForceAtlas2-Style Layout (Visible Links & Gaps)
+       6. ForceAtlas2-Style Layout (Visible Links, Tags & Gaps)
        ============================================================ */
     const btnForceAtlas = document.getElementById("btn-force-atlas");
     let atlasRafId = null;
@@ -1260,10 +1451,9 @@
       anchorX /= active.length;
       anchorY /= active.length;
 
-      // Tiny initial jitter if any two cards overlap identically
       for (let i = 0; i < active.length; i++) {
-        active[i].x += (Math.sin(i * 12.9898) * 0.5);
-        active[i].y += (Math.cos(i * 78.233) * 0.5);
+        active[i].x += Math.sin(i * 12.9898) * 0.5;
+        active[i].y += Math.cos(i * 78.233) * 0.5;
       }
 
       const vel = active.map(() => ({ vx: 0, vy: 0 }));
@@ -1291,10 +1481,10 @@
           cy[i] = c.y + hh[i];
         }
 
-        // Gather visible attractive edges (wikilinks + visible similarity edges)
         const attractEdges = [];
-        const seenAttract = new Set();
+        const seenWiki = new Set();
 
+        // Wikilink attractive edges
         for (let i = 0; i < n; i++) {
           const src = active[i];
           for (const link of src.wikilinks || []) {
@@ -1303,34 +1493,45 @@
             const j = idxById.get(dst.id);
             if (j === undefined) continue;
             const key = i < j ? `w:${i}:${j}` : `w:${j}:${i}`;
-            if (seenAttract.has(key)) continue;
-            seenAttract.add(key);
+            if (seenWiki.has(key)) continue;
+            seenWiki.add(key);
             attractEdges.push({ i, j, weight: 1.6 });
             deg[i] += 1;
             deg[j] += 1;
           }
         }
 
-        // Gather visible similarity and dissimilarity edges
+        // Visible Similarity, Dissimilarity, and Tag edges
         const dissimEdges = [];
-        if (state.showSim || state.showDissim) {
+        if (state.showSim || state.showDissim || state.showTags) {
           for (let i = 0; i < n; i++) {
             const a = active[i];
-            if (!a.embedding) continue;
             for (let j = i + 1; j < n; j++) {
               const b = active[j];
-              if (!b.embedding) continue;
-              const sim = cosineSimilarity(a.embedding, b.embedding);
 
-              if (state.showSim && sim >= state.simThreshold) {
-                const weight = 0.6 + (sim - state.simThreshold) * 2.5;
-                attractEdges.push({ i, j, weight });
-                deg[i] += 0.7;
-                deg[j] += 0.7;
+              if (state.showTags) {
+                const shared = getSharedTags(a, b);
+                if (shared.length > 0) {
+                  const weight = 0.7 + shared.length * 0.6;
+                  attractEdges.push({ i, j, weight });
+                  deg[i] += 0.5;
+                  deg[j] += 0.5;
+                }
               }
-              if (state.showDissim && sim <= state.dissimThreshold) {
-                const weight = 1.0 + (state.dissimThreshold - sim) * 3.0;
-                dissimEdges.push({ i, j, weight });
+
+              if ((state.showSim || state.showDissim) && a.embedding && b.embedding) {
+                const sim = cosineSimilarity(a.embedding, b.embedding);
+
+                if (state.showSim && sim >= state.simThreshold) {
+                  const weight = 0.6 + (sim - state.simThreshold) * 2.5;
+                  attractEdges.push({ i, j, weight });
+                  deg[i] += 0.7;
+                  deg[j] += 0.7;
+                }
+                if (state.showDissim && sim <= state.dissimThreshold) {
+                  const weight = 1.0 + (state.dissimThreshold - sim) * 3.0;
+                  dissimEdges.push({ i, j, weight });
+                }
               }
             }
           }
@@ -1350,14 +1551,12 @@
             const ux = dx / dist;
             const uy = dy / dist;
 
-            // Degree-dependent inverse-distance repulsion (ForceAtlas2)
             const repMag = (kr * (deg[i] + 1) * (deg[j] + 1)) / dist;
             fx[i] -= ux * repMag;
             fy[i] -= uy * repMag;
             fx[j] += ux * repMag;
             fy[j] += uy * repMag;
 
-            // Card bounding-box collision avoidance
             const overlapX = hw * 2 + padX - Math.abs(dx);
             const overlapY = hh[i] + hh[j] + padY - Math.abs(dy);
             if (overlapX > 0 && overlapY > 0) {
@@ -1374,7 +1573,7 @@
           }
         }
 
-        // 2. Visible attractive edges (linear with distance, ForceAtlas2 style)
+        // 2. Visible attractive edges
         const ka = 0.22;
         for (const edge of attractEdges) {
           const { i, j, weight } = edge;
@@ -1390,7 +1589,7 @@
           fy[j] -= uy * attMag;
         }
 
-        // 3. Visible dissimilarity edges (extra repulsion to highlight structural gaps)
+        // 3. Visible dissimilarity edges (extra repulsion for structural gaps)
         const kd = 34000;
         for (const edge of dissimEdges) {
           const { i, j, weight } = edge;
@@ -1406,7 +1605,7 @@
           fy[j] += uy * gapMag;
         }
 
-        // 4. Gravity toward initial centroid so disconnected islands stay compact
+        // 4. Gravity toward initial centroid
         const kg = 0.09;
         for (let i = 0; i < n; i++) {
           const dx = anchorX - cx[i];
@@ -1415,7 +1614,7 @@
           fy[i] += dy * kg * (deg[i] + 1);
         }
 
-        // 5. Integrate velocities with damping & capped step
+        // 5. Integrate velocities
         let totalMove = 0;
         let meanX = 0;
         let meanY = 0;
@@ -1439,7 +1638,6 @@
           meanY += active[i].y + hh[i];
         }
 
-        // Keep layout anchored to initial centroid
         meanX /= n;
         meanY /= n;
         const shiftX = (anchorX - meanX) * 0.15;
@@ -1783,6 +1981,7 @@
     const editorHeading = document.getElementById("editor-modal-heading");
     const editorHint = document.getElementById("editor-modal-hint");
     const editorTitleInput = document.getElementById("editor-card-title");
+    const editorTagsInput = document.getElementById("editor-card-tags");
     const editorBodyInput = document.getElementById("editor-card-body");
     const editorSaveBtn = document.getElementById("btn-save-editor");
 
@@ -1804,6 +2003,7 @@
           "Simple editing on your isolated working copy. Frontmatter metadata and <code>[[wikilinks]]</code> are preserved.";
         editorSaveBtn.textContent = "Save Changes";
         editorTitleInput.value = existingCard.title;
+        editorTagsInput.value = (existingCard.tags || []).join(", ");
         editorBodyInput.value = existingCard.body.trim();
       } else {
         editorHeading.textContent = "Create New Plain-Text Card";
@@ -1811,6 +2011,7 @@
           "Plain-text only (no formatting controls). Frontmatter <code>date</code> is added automatically.";
         editorSaveBtn.textContent = "Save Card";
         editorTitleInput.value = "";
+        editorTagsInput.value = "";
         editorBodyInput.value = "";
       }
       editorModal.classList.add("open");
@@ -1819,6 +2020,7 @@
 
     async function saveCardEditor() {
       const titleInput = editorTitleInput.value.trim();
+      const parsedTags = parseTagsInput(editorTagsInput.value);
       const body = editorBodyInput.value.trim();
 
       if (editingCardId) {
@@ -1834,6 +2036,13 @@
           if (card.meta.title || nextTitle !== previousTitle) {
             frontmatterUpdates.title = nextTitle;
           }
+          const prevTagsStr = (card.tags || []).join(",");
+          const nextTagsStr = parsedTags.join(",");
+          if (prevTagsStr !== nextTagsStr) {
+            frontmatterUpdates.tags = parsedTags.length > 0 ? parsedTags : null;
+            frontmatterUpdates.tag = null;
+          }
+
           updatedRaw = upsertFrontmatter(updatedRaw, frontmatterUpdates);
 
           card.rawContent = updatedRaw;
@@ -1856,11 +2065,15 @@
         const centerX = Math.round((window.innerWidth / 2 - state.viewport.x) / state.viewport.scale - CARD_W / 2);
         const centerY = Math.round((window.innerHeight / 2 - state.viewport.y) / state.viewport.scale - 70);
 
-        const rawContent = upsertFrontmatter(body ? `${body}\n` : "", {
+        const initialMeta = {
           title,
           date: todayISO(),
           type: "plain-note"
-        });
+        };
+        if (parsedTags.length > 0) {
+          initialMeta.tags = parsedTags;
+        }
+        const rawContent = upsertFrontmatter(body ? `${body}\n` : "", initialMeta);
 
         const newCard = {
           id: `new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -2065,6 +2278,7 @@
 
     const btnSim = document.getElementById("btn-toggle-sim");
     const btnDissim = document.getElementById("btn-toggle-dissim");
+    const btnTags = document.getElementById("btn-toggle-tags");
     const simSlider = document.getElementById("sim-slider");
     const dissimSlider = document.getElementById("dissim-slider");
 
@@ -2080,6 +2294,18 @@
       scheduleSave();
       renderEdges();
     };
+    btnTags.onclick = () => {
+      state.showTags = !state.showTags;
+      btnTags.classList.toggle("active-tags", state.showTags);
+      scheduleSave();
+      renderEdges();
+    };
+    document.getElementById("btn-clear-tag-filter").onclick = () => {
+      state.activeTagFilter = null;
+      scheduleSave();
+      renderCards();
+    };
+
     simSlider.oninput = () => {
       state.simThreshold = parseFloat(simSlider.value);
       document.getElementById("sim-val").textContent = state.simThreshold.toFixed(2);
@@ -2133,10 +2359,15 @@
     async function boot() {
       const saved = await loadSessionFromDB();
       if (saved && Array.isArray(saved.cards) && saved.cards.length > 0) {
-        state = saved;
+        state = {
+          showTags: false,
+          activeTagFilter: null,
+          ...saved
+        };
         state.cards.forEach(refreshCardDerived);
         btnSim.classList.toggle("active-sim", state.showSim);
         btnDissim.classList.toggle("active-dissim", state.showDissim);
+        btnTags.classList.toggle("active-tags", state.showTags);
         simSlider.value = state.simThreshold ?? 0.42;
         dissimSlider.value = state.dissimThreshold ?? 0.15;
         document.getElementById("sim-val").textContent = Number(simSlider.value).toFixed(2);
