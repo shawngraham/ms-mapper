@@ -39,6 +39,13 @@
       user-select: none;
     }
 
+    mark {
+      background: rgba(251, 191, 36, 0.34);
+      color: #fef08a;
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+
     /* Top Toolbar */
     #toolbar {
       position: fixed;
@@ -59,11 +66,41 @@
       flex-wrap: wrap;
     }
 
+    #toolbar.collapsed {
+      right: auto;
+      padding: 6px 10px;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+    #toolbar.collapsed .status-pill,
+    #toolbar.collapsed .controls-group {
+      display: none;
+    }
+    #toolbar.collapsed .brand {
+      margin-right: 2px;
+      font-size: 13px;
+    }
+
     .toolbar-group {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
+    }
+    .brand-group {
+      flex-shrink: 0;
+    }
+    .controls-group {
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    #btn-minimize-toolbar {
+      flex-shrink: 0;
+      padding: 4px 8px;
+      font-size: 12px;
+      line-height: 1;
+      color: var(--text-muted);
     }
 
     .brand {
@@ -115,6 +152,103 @@
       color: var(--tags);
       font-size: 12px;
       line-height: 1;
+    }
+
+    /* Search Widget */
+    .search-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #101319;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px 6px;
+    }
+    .search-wrap:focus-within {
+      border-color: var(--accent);
+    }
+    #search-input {
+      width: 170px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 12px;
+      padding: 4px 4px;
+      outline: none;
+      font-family: var(--font-sans);
+    }
+    .search-count {
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      white-space: nowrap;
+      padding: 0 3px;
+    }
+    .search-nav-btn {
+      background: transparent;
+      border: none;
+      padding: 2px 5px;
+      font-size: 12px;
+      color: var(--text-muted);
+      border-radius: 5px;
+      display: none;
+    }
+    .search-nav-btn.visible { display: inline-flex; }
+    .search-nav-btn:hover {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+    }
+
+    #search-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      width: 340px;
+      max-height: 340px;
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      z-index: 120;
+      display: none;
+      flex-direction: column;
+      padding: 6px;
+      gap: 4px;
+    }
+    #search-dropdown.open { display: flex; }
+
+    .search-result-item {
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: rgba(255,255,255,0.02);
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      text-align: left;
+    }
+    .search-result-item:hover, .search-result-item.active {
+      background: rgba(108, 140, 255, 0.14);
+      border-color: rgba(108, 140, 255, 0.35);
+    }
+    .search-result-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .search-result-snippet {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     button, .btn {
@@ -231,7 +365,7 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
       padding: 12px;
       cursor: grab;
-      transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+      transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.1s;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -256,6 +390,18 @@
     }
     .card.selected {
       border-color: var(--accent);
+    }
+    .card.search-dimmed {
+      opacity: 0.24;
+    }
+    .card.search-match {
+      border-color: var(--warn);
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28), 0 10px 26px rgba(0,0,0,0.48);
+    }
+    .card.search-current {
+      border-color: #fef08a;
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.55), 0 16px 36px rgba(0,0,0,0.65);
+      z-index: 30;
     }
 
     .drop-banner {
@@ -427,6 +573,9 @@
       flex-direction: column;
       overflow: hidden;
     }
+    body.toolbar-collapsed #side-drawer {
+      top: 16px;
+    }
     #side-drawer.open { display: flex; }
 
     .drawer-header {
@@ -573,6 +722,10 @@
       flex-direction: column;
       gap: 6px;
     }
+    .bin-item.search-match {
+      border-color: var(--warn);
+      background: rgba(251, 191, 36, 0.08);
+    }
 
     .hint-text {
       font-size: 11.5px;
@@ -583,7 +736,7 @@
 <body>
   <!-- Top Toolbar -->
   <header id="toolbar">
-    <div class="toolbar-group">
+    <div class="toolbar-group brand-group">
       <div class="brand">
         <span>Manuscript Cartographer</span>
       </div>
@@ -596,7 +749,22 @@
       </div>
     </div>
 
-    <div class="toolbar-group">
+    <div class="toolbar-group controls-group">
+      <div class="search-wrap" id="search-wrap">
+        <input
+          type="text"
+          id="search-input"
+          placeholder="Search cards... (Ctrl+K)"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <span class="search-count" id="search-count"></span>
+        <button class="search-nav-btn" id="btn-search-prev" title="Previous match (Shift+Enter)">‹</button>
+        <button class="search-nav-btn" id="btn-search-next" title="Next match (Enter)">›</button>
+        <button class="search-nav-btn" id="btn-search-clear" title="Clear search (Esc)">×</button>
+        <div id="search-dropdown"></div>
+      </div>
+
       <button id="btn-new-card" class="primary">+ New Card</button>
 
       <button id="btn-toggle-sim" class="toggle">Similarity Edges</button>
@@ -626,6 +794,8 @@
       <button id="btn-export">Export Document</button>
       <button id="btn-start-new" class="danger-outline">Start New</button>
     </div>
+
+    <button id="btn-minimize-toolbar" title="Minimize toolbar" aria-expanded="true">▴</button>
   </header>
 
   <!-- Infinite Canvas -->
@@ -811,12 +981,17 @@
       showDissim: false,
       showTags: false,
       activeTagFilter: null,
+      toolbarCollapsed: false,
       simThreshold: 0.42,
       dissimThreshold: 0.15,
       selectedCardId: null
     };
 
     let editingCardId = null;
+    let searchQuery = "";
+    let searchMatchIndex = 0;
+    let currentSearchCardId = null;
+
     let saveTimer = null;
     function scheduleSave() {
       clearTimeout(saveTimer);
@@ -826,7 +1001,28 @@
     }
 
     /* ============================================================
-       3. YAML Frontmatter, Tags & Wikilink Utilities
+       3. Toolbar Collapse / Expand
+       ============================================================ */
+    const toolbarEl = document.getElementById("toolbar");
+    const btnMinimizeToolbar = document.getElementById("btn-minimize-toolbar");
+
+    function applyToolbarCollapsed() {
+      const collapsed = Boolean(state.toolbarCollapsed);
+      toolbarEl.classList.toggle("collapsed", collapsed);
+      document.body.classList.toggle("toolbar-collapsed", collapsed);
+      btnMinimizeToolbar.textContent = collapsed ? "▾" : "▴";
+      btnMinimizeToolbar.title = collapsed ? "Expand toolbar" : "Minimize toolbar";
+      btnMinimizeToolbar.setAttribute("aria-expanded", String(!collapsed));
+    }
+
+    btnMinimizeToolbar.onclick = () => {
+      state.toolbarCollapsed = !state.toolbarCollapsed;
+      applyToolbarCollapsed();
+      scheduleSave();
+    };
+
+    /* ============================================================
+       4. YAML Frontmatter, Tags & Wikilink Utilities
        ============================================================ */
     function parseMarkdown(raw) {
       const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -1016,7 +1212,218 @@
     }
 
     /* ============================================================
-       4. Browser Embedding Model (Transformers.js + Fallback)
+       5. Search & Highlighting
+       ============================================================ */
+    const searchWrap = document.getElementById("search-wrap");
+    const searchInput = document.getElementById("search-input");
+    const searchCountEl = document.getElementById("search-count");
+    const searchDropdown = document.getElementById("search-dropdown");
+    const btnSearchPrev = document.getElementById("btn-search-prev");
+    const btnSearchNext = document.getElementById("btn-search-next");
+    const btnSearchClear = document.getElementById("btn-search-clear");
+
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function buildHighlightedFragment(text, query, maxWindow = 0) {
+      const frag = document.createDocumentFragment();
+      const str = String(text || "");
+      const q = (query || "").trim();
+      if (!q) {
+        frag.appendChild(document.createTextNode(str));
+        return frag;
+      }
+
+      let display = str;
+      if (maxWindow > 0 && str.length > maxWindow) {
+        const firstIdx = str.toLowerCase().indexOf(q.toLowerCase());
+        if (firstIdx > maxWindow * 0.55) {
+          const start = Math.max(0, firstIdx - Math.floor(maxWindow * 0.3));
+          display = "…" + str.slice(start, start + maxWindow);
+        } else {
+          display = str.slice(0, maxWindow);
+        }
+      }
+
+      const re = new RegExp(`(${escapeRegExp(q)})`, "gi");
+      const parts = display.split(re);
+      for (let i = 0; i < parts.length; i++) {
+        if (!parts[i]) continue;
+        if (i % 2 === 1) {
+          const mark = document.createElement("mark");
+          mark.textContent = parts[i];
+          frag.appendChild(mark);
+        } else {
+          frag.appendChild(document.createTextNode(parts[i]));
+        }
+      }
+      return frag;
+    }
+
+    function cardMatchesQuery(card, query) {
+      const q = (query || "").trim().toLowerCase();
+      if (!q) return false;
+      return (
+        (card.title || "").toLowerCase().includes(q) ||
+        (card.rawContent || "").toLowerCase().includes(q) ||
+        (card.path || "").toLowerCase().includes(q) ||
+        (card.tags || []).some((t) => t.toLowerCase().includes(q))
+      );
+    }
+
+    function getSearchMatchSummary(card, query) {
+      const q = query.trim().toLowerCase();
+      const bodyClean = (card.body || "").replace(/\s+/g, " ").trim();
+      if (bodyClean.toLowerCase().includes(q)) return bodyClean;
+      if ((card.rawContent || "").toLowerCase().includes(q)) {
+        return card.rawContent.replace(/\s+/g, " ").trim();
+      }
+      return card.path;
+    }
+
+    function getSearchMatches() {
+      const q = searchQuery.trim();
+      if (!q) return { activeMatches: [], binMatches: [] };
+      const activeMatches = state.cards.filter((c) => !c.bin && cardMatchesQuery(c, q));
+      const binMatches = state.cards.filter((c) => c.bin && cardMatchesQuery(c, q));
+      return { activeMatches, binMatches };
+    }
+
+    function panToCard(card) {
+      if (!card) return;
+      const el = document.querySelector(`.card[data-id="${CSS.escape(card.id)}"]`);
+      const h = el ? el.offsetHeight : CARD_H_APPROX;
+      const targetScale = Math.max(state.viewport.scale, 0.78);
+      state.viewport.scale = targetScale;
+      state.viewport.x = Math.round(window.innerWidth / 2 - (card.x + CARD_W / 2) * targetScale);
+      state.viewport.y = Math.round(window.innerHeight / 2 - (card.y + h / 2) * targetScale);
+      applyTransform();
+      scheduleSave();
+    }
+
+    function updateSearchUI(openDropdown = false) {
+      const q = searchQuery.trim();
+      const hasQuery = q.length > 0;
+      const { activeMatches, binMatches } = getSearchMatches();
+
+      btnSearchClear.classList.toggle("visible", hasQuery);
+      btnSearchPrev.classList.toggle("visible", activeMatches.length > 1);
+      btnSearchNext.classList.toggle("visible", activeMatches.length > 1);
+
+      if (!hasQuery) {
+        searchCountEl.textContent = "";
+        currentSearchCardId = null;
+        searchMatchIndex = 0;
+        searchDropdown.classList.remove("open");
+        searchDropdown.innerHTML = "";
+        return;
+      }
+
+      if (activeMatches.length > 0) {
+        if (searchMatchIndex >= activeMatches.length) searchMatchIndex = 0;
+        if (searchMatchIndex < 0) searchMatchIndex = activeMatches.length - 1;
+        currentSearchCardId = activeMatches[searchMatchIndex].id;
+        const binNote = binMatches.length > 0 ? ` (+${binMatches.length} bin)` : "";
+        searchCountEl.textContent = `${searchMatchIndex + 1}/${activeMatches.length}${binNote}`;
+      } else {
+        currentSearchCardId = null;
+        searchCountEl.textContent =
+          binMatches.length > 0 ? `0 active (${binMatches.length} bin)` : "0 matches";
+      }
+
+      if (openDropdown) {
+        renderSearchDropdown(activeMatches, binMatches, q);
+      }
+    }
+
+    function renderSearchDropdown(activeMatches, binMatches, q) {
+      searchDropdown.innerHTML = "";
+      const combined = [
+        ...activeMatches.map((card, idx) => ({ card, isBin: false, idx })),
+        ...binMatches.map((card) => ({ card, isBin: true, idx: -1 }))
+      ];
+
+      if (combined.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "hint-text";
+        empty.style.padding = "8px 10px";
+        empty.textContent = `No cards match "${q}".`;
+        searchDropdown.appendChild(empty);
+        searchDropdown.classList.add("open");
+        return;
+      }
+
+      for (const entry of combined) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "search-result-item";
+        if (!entry.isBin && entry.card.id === currentSearchCardId) {
+          item.classList.add("active");
+        }
+
+        const head = document.createElement("div");
+        head.className = "search-result-head";
+        const titleSpan = document.createElement("span");
+        titleSpan.appendChild(buildHighlightedFragment(entry.card.title, q));
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = entry.isBin ? "Not Now Bin" : "Canvas";
+        head.appendChild(titleSpan);
+        head.appendChild(badge);
+
+        const snip = document.createElement("div");
+        snip.className = "search-result-snippet";
+        snip.appendChild(buildHighlightedFragment(getSearchMatchSummary(entry.card, q), q, 95));
+
+        item.appendChild(head);
+        item.appendChild(snip);
+
+        item.onclick = () => {
+          if (entry.isBin) {
+            searchDropdown.classList.remove("open");
+            openNotNowBin();
+          } else {
+            searchMatchIndex = entry.idx;
+            currentSearchCardId = entry.card.id;
+            state.selectedCardId = entry.card.id;
+            updateSearchUI(false);
+            renderCards();
+            panToCard(entry.card);
+            searchDropdown.classList.remove("open");
+          }
+        };
+
+        searchDropdown.appendChild(item);
+      }
+      searchDropdown.classList.add("open");
+    }
+
+    function stepSearchMatch(delta) {
+      const { activeMatches } = getSearchMatches();
+      if (activeMatches.length === 0) return;
+      searchMatchIndex = (searchMatchIndex + delta + activeMatches.length) % activeMatches.length;
+      const target = activeMatches[searchMatchIndex];
+      currentSearchCardId = target.id;
+      state.selectedCardId = target.id;
+      updateSearchUI(false);
+      renderCards();
+      panToCard(target);
+    }
+
+    function clearSearch() {
+      searchQuery = "";
+      searchInput.value = "";
+      searchMatchIndex = 0;
+      currentSearchCardId = null;
+      updateSearchUI(false);
+      renderCards();
+      if (drawerMode === "bin") openNotNowBin();
+      else if (drawerMode === "inspector" && inspectedCardId) openCardInspector(inspectedCardId);
+    }
+
+    /* ============================================================
+       6. Browser Embedding Model (Transformers.js + Fallback)
        ============================================================ */
     let extractor = null;
     let modelMode = "loading";
@@ -1116,7 +1523,7 @@
     }
 
     /* ============================================================
-       5. Canvas Rendering & Edges
+       7. Canvas Rendering & Edges
        ============================================================ */
     const viewportEl = document.getElementById("viewport");
     const worldEl = document.getElementById("world");
@@ -1181,7 +1588,6 @@
 
       const active = state.cards.filter((c) => !c.bin);
 
-      // 1. Wikilink edges (directed)
       for (const src of active) {
         const p1 = getCardCenter(src);
         for (const link of src.wikilinks || []) {
@@ -1199,7 +1605,6 @@
         }
       }
 
-      // 2. Shared Frontmatter Tag edges
       if (state.showTags) {
         for (let i = 0; i < active.length; i++) {
           for (let j = i + 1; j < active.length; j++) {
@@ -1234,7 +1639,6 @@
         }
       }
 
-      // 3. Similarity / Dissimilarity edges
       if (!state.showSim && !state.showDissim) return;
 
       for (let i = 0; i < active.length; i++) {
@@ -1294,11 +1698,25 @@
       binCountEl.textContent = binned.length;
       syncTagFilterUI();
 
+      const q = searchQuery.trim();
+      const hasSearch = q.length > 0;
+
       for (const card of active) {
         const el = document.createElement("div");
         el.className = "card";
         if (card.startHere) el.classList.add("start-here");
         if (state.selectedCardId === card.id) el.classList.add("selected");
+
+        const isMatch = hasSearch && cardMatchesQuery(card, q);
+        if (hasSearch) {
+          if (isMatch) {
+            el.classList.add("search-match");
+            if (card.id === currentSearchCardId) el.classList.add("search-current");
+          } else {
+            el.classList.add("search-dimmed");
+          }
+        }
+
         el.dataset.id = card.id;
         el.style.left = `${card.x}px`;
         el.style.top = `${card.y}px`;
@@ -1347,8 +1765,16 @@
           </div>
         `;
 
-        el.querySelector(".card-title").textContent = card.title;
-        el.querySelector(".card-snippet").textContent = snippet;
+        const titleEl = el.querySelector(".card-title");
+        const snippetEl = el.querySelector(".card-snippet");
+
+        if (isMatch) {
+          titleEl.appendChild(buildHighlightedFragment(card.title, q));
+          snippetEl.appendChild(buildHighlightedFragment(snippet, q, 220));
+        } else {
+          titleEl.textContent = card.title;
+          snippetEl.textContent = snippet;
+        }
 
         el.addEventListener("pointerdown", (e) => {
           if (e.target.closest("button, .badge.tag")) return;
@@ -1403,7 +1829,7 @@
     }
 
     /* ============================================================
-       6. ForceAtlas2-Style Layout (Visible Links, Tags & Gaps)
+       8. ForceAtlas2-Style Layout (Visible Links, Tags & Gaps)
        ============================================================ */
     const btnForceAtlas = document.getElementById("btn-force-atlas");
     let atlasRafId = null;
@@ -1484,7 +1910,6 @@
         const attractEdges = [];
         const seenWiki = new Set();
 
-        // Wikilink attractive edges
         for (let i = 0; i < n; i++) {
           const src = active[i];
           for (const link of src.wikilinks || []) {
@@ -1501,7 +1926,6 @@
           }
         }
 
-        // Visible Similarity, Dissimilarity, and Tag edges
         const dissimEdges = [];
         if (state.showSim || state.showDissim || state.showTags) {
           for (let i = 0; i < n; i++) {
@@ -1537,7 +1961,6 @@
           }
         }
 
-        // 1. ForceAtlas2 degree-weighted repulsion + card overlap prevention
         const kr = 14000;
         const hw = CARD_W / 2;
         const padX = 46;
@@ -1573,7 +1996,6 @@
           }
         }
 
-        // 2. Visible attractive edges
         const ka = 0.22;
         for (const edge of attractEdges) {
           const { i, j, weight } = edge;
@@ -1589,7 +2011,6 @@
           fy[j] -= uy * attMag;
         }
 
-        // 3. Visible dissimilarity edges (extra repulsion for structural gaps)
         const kd = 34000;
         for (const edge of dissimEdges) {
           const { i, j, weight } = edge;
@@ -1605,7 +2026,6 @@
           fy[j] += uy * gapMag;
         }
 
-        // 4. Gravity toward initial centroid
         const kg = 0.09;
         for (let i = 0; i < n; i++) {
           const dx = anchorX - cx[i];
@@ -1614,7 +2034,6 @@
           fy[i] += dy * kg * (deg[i] + 1);
         }
 
-        // 5. Integrate velocities
         let totalMove = 0;
         let meanX = 0;
         let meanY = 0;
@@ -1672,7 +2091,7 @@
     }
 
     /* ============================================================
-       7. Infinite Canvas Pan, Zoom, Card Drag & Drop-to-Wikilink
+       9. Infinite Canvas Pan, Zoom, Card Drag & Drop-to-Wikilink
        ============================================================ */
     let panState = null;
 
@@ -1861,7 +2280,7 @@
     }
 
     /* ============================================================
-       8. Card Actions: Start Here, Not Now Bin, Inspector
+       10. Card Actions: Start Here, Not Now Bin, Inspector
        ============================================================ */
     function setStartHere(cardId) {
       for (const c of state.cards) {
@@ -1891,6 +2310,7 @@
       });
       refreshCardDerived(card);
       scheduleSave();
+      updateSearchUI(false);
       renderCards();
       if (drawerMode === "bin") openNotNowBin();
     }
@@ -1906,6 +2326,7 @@
       });
       refreshCardDerived(card);
       scheduleSave();
+      updateSearchUI(false);
       renderCards();
       openNotNowBin();
     }
@@ -1931,9 +2352,12 @@
         </div>
         <div>
           <div class="hint-text" style="margin-bottom:4px;">Working-Copy Markdown (with Frontmatter)</div>
-          <pre class="raw-md">${escapeHTML(card.rawContent)}</pre>
+          <pre class="raw-md"></pre>
         </div>
       `;
+      const rawPre = drawerBody.querySelector("pre.raw-md");
+      rawPre.appendChild(buildHighlightedFragment(card.rawContent, searchQuery));
+
       drawerBody.querySelector("#insp-edit").onclick = () => openCardEditorModal(card);
       drawerBody.querySelector("#insp-start").onclick = () => {
         setStartHere(card.id);
@@ -1951,31 +2375,50 @@
       inspectedCardId = null;
       drawerTitle.textContent = "Not Now Bin (Protected — No Deletion)";
       const binned = state.cards.filter((c) => c.bin);
+      const q = searchQuery.trim();
+
       if (binned.length === 0) {
         drawerBody.innerHTML = `<p class="hint-text">No cards in the Not Now bin. Drag any card onto the Not Now dock or click "Not Now" on a card.</p>`;
       } else {
-        drawerBody.innerHTML = binned
-          .map(
-            (c) => `
-          <div class="bin-item">
-            <strong>${escapeHTML(c.title)}</strong>
-            <span class="hint-text">${escapeHTML(c.path)} · status: not-now</span>
-            <div style="display:flex; gap:6px;">
-              <button data-restore="${escapeHTML(c.id)}" class="primary">Restore to Canvas</button>
-            </div>
-          </div>
-        `
-          )
-          .join("");
-        drawerBody.querySelectorAll("button[data-restore]").forEach((btn) => {
-          btn.onclick = () => restoreFromNotNow(btn.dataset.restore);
-        });
+        drawerBody.innerHTML = "";
+        for (const c of binned) {
+          const isMatch = q && cardMatchesQuery(c, q);
+          const item = document.createElement("div");
+          item.className = "bin-item" + (isMatch ? " search-match" : "");
+
+          const titleEl = document.createElement("strong");
+          titleEl.appendChild(isMatch ? buildHighlightedFragment(c.title, q) : document.createTextNode(c.title));
+
+          const metaEl = document.createElement("span");
+          metaEl.className = "hint-text";
+          metaEl.textContent = `${c.path} · status: not-now`;
+
+          const btnWrap = document.createElement("div");
+          btnWrap.style.display = "flex";
+          btnWrap.style.gap = "6px";
+          const restoreBtn = document.createElement("button");
+          restoreBtn.className = "primary";
+          restoreBtn.textContent = "Restore to Canvas";
+          restoreBtn.onclick = () => restoreFromNotNow(c.id);
+          btnWrap.appendChild(restoreBtn);
+
+          item.appendChild(titleEl);
+          item.appendChild(metaEl);
+          if (isMatch) {
+            const matchSnip = document.createElement("div");
+            matchSnip.className = "hint-text";
+            matchSnip.appendChild(buildHighlightedFragment(getSearchMatchSummary(c, q), q, 120));
+            item.appendChild(matchSnip);
+          }
+          item.appendChild(btnWrap);
+          drawerBody.appendChild(item);
+        }
       }
       sideDrawer.classList.add("open");
     }
 
     /* ============================================================
-       9. Simple Card Editor & Plain-Text New Card Modal
+       11. Simple Card Editor & Plain-Text New Card Modal
        ============================================================ */
     const editorModal = document.getElementById("card-editor-modal");
     const editorHeading = document.getElementById("editor-modal-heading");
@@ -2096,12 +2539,13 @@
 
       editorModal.classList.remove("open");
       scheduleSave();
+      updateSearchUI(false);
       renderCards();
       await embedMissingCards();
     }
 
     /* ============================================================
-       10. Folder Import (Makes Isolated Copy & Injects Date)
+       12. Folder Import (Makes Isolated Copy & Injects Date)
        ============================================================ */
     const folderModal = document.getElementById("folder-modal");
     const folderInput = document.getElementById("folder-input");
@@ -2168,7 +2612,7 @@
     }
 
     /* ============================================================
-       11. Export Single Compiled Markdown (Implied Order from Start Here)
+       13. Export Single Compiled Markdown (Implied Order from Start Here)
        ============================================================ */
     const exportModal = document.getElementById("export-modal");
     const exportBody = document.getElementById("export-modal-body");
@@ -2265,7 +2709,7 @@
     }
 
     /* ============================================================
-       12. Event Wiring & Session Boot
+       14. Event Wiring & Session Boot
        ============================================================ */
     document.getElementById("btn-pick-folder").onclick = () => folderInput.click();
     folderInput.onchange = (e) => {
@@ -2319,6 +2763,71 @@
       renderEdges();
     };
 
+    // Search wiring
+    searchInput.addEventListener("input", () => {
+      searchQuery = searchInput.value;
+      searchMatchIndex = 0;
+      updateSearchUI(true);
+      renderCards();
+      if (drawerMode === "bin") openNotNowBin();
+      else if (drawerMode === "inspector" && inspectedCardId) openCardInspector(inspectedCardId);
+    });
+
+    searchInput.addEventListener("focus", () => {
+      if (searchQuery.trim()) updateSearchUI(true);
+    });
+
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        stepSearchMatch(e.shiftKey ? -1 : 1);
+        searchDropdown.classList.remove("open");
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        if (searchDropdown.classList.contains("open")) {
+          searchDropdown.classList.remove("open");
+        } else {
+          clearSearch();
+          searchInput.blur();
+        }
+      }
+    });
+
+    btnSearchPrev.onclick = () => stepSearchMatch(-1);
+    btnSearchNext.onclick = () => stepSearchMatch(1);
+    btnSearchClear.onclick = () => {
+      clearSearch();
+      searchInput.focus();
+    };
+
+    document.addEventListener("pointerdown", (e) => {
+      if (!searchWrap.contains(e.target)) {
+        searchDropdown.classList.remove("open");
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
+      const isSlash =
+        e.key === "/" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+
+      if (isCmdK || isSlash) {
+        e.preventDefault();
+        if (state.toolbarCollapsed) {
+          state.toolbarCollapsed = false;
+          applyToolbarCollapsed();
+          scheduleSave();
+        }
+        searchInput.focus();
+        searchInput.select();
+        if (searchQuery.trim()) updateSearchUI(true);
+      }
+    });
+
     btnForceAtlas.onclick = toggleForceAtlas;
 
     document.getElementById("btn-new-card").onclick = () => openCardEditorModal(null);
@@ -2362,6 +2871,7 @@
         state = {
           showTags: false,
           activeTagFilter: null,
+          toolbarCollapsed: false,
           ...saved
         };
         state.cards.forEach(refreshCardDerived);
@@ -2372,10 +2882,12 @@
         dissimSlider.value = state.dissimThreshold ?? 0.15;
         document.getElementById("sim-val").textContent = Number(simSlider.value).toFixed(2);
         document.getElementById("dissim-val").textContent = Number(dissimSlider.value).toFixed(2);
+        applyToolbarCollapsed();
         applyTransform();
         renderCards();
         embedMissingCards();
       } else {
+        applyToolbarCollapsed();
         folderModal.classList.add("open");
       }
     }
